@@ -17,6 +17,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   read uploaded files, so it was not exposed to that one. 8.1.15 is
   younger than the seven day release cooldown and goes in early because
   it is a security release.
+- **Laravel moves to 13.46.0, seven more PHP packages to their patched
+  releases and Vite to 8.3.7.** Composer's audit listed 46 advisories
+  against nine locked packages, among them `laravel/mcp`, `lcobucci/jwt`
+  and `phpseclib/phpseclib`. Only the six against `guzzlehttp/guzzle`
+  remain, because its fixed release is still inside the seven day
+  release cooldown; it follows in a later update. Vite 8.3.7 is the
+  patch release on the 8.3 line that fixes GHSA-p4f5-76q4-ffq7, which
+  reaches only a development server exposed to the network.
 
 ## [0.1.19] - 2026-11-12
 
