@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- **The Symfony components move to 8.1.15.** Composer's audit lists 32
+  advisories against the Symfony versions locked so far and none against
+  8.1.15. Among them is CVE-2026-149603 in `symfony/http-foundation`,
+  where a crafted multipart request could make `FileBag` create an
+  uploaded file that points to any file on the server; hybridlog does not
+  read uploaded files, so it was not exposed to that one. 8.1.15 is
+  younger than the seven day release cooldown and goes in early because
+  it is a security release.
+
 ## [0.1.19] - 2026-11-12
 
 ### Changed
