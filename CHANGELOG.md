@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.20] - 2026-12-24
+
 ### Security
 
 - **The Symfony components move to 8.1.15.** Composer's audit lists 32
@@ -20,11 +22,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Laravel moves to 13.46.0, seven more PHP packages to their patched
   releases and Vite to 8.3.7.** Composer's audit listed 46 advisories
   against nine locked packages, among them `laravel/mcp`, `lcobucci/jwt`
-  and `phpseclib/phpseclib`. Only the six against `guzzlehttp/guzzle`
-  remain, because its fixed release is still inside the seven day
-  release cooldown; it follows in a later update. Vite 8.3.7 is the
-  patch release on the 8.3 line that fixes GHSA-p4f5-76q4-ffq7, which
-  reaches only a development server exposed to the network.
+  and `phpseclib/phpseclib`. Vite 8.3.7 is the patch release on the 8.3
+  line that fixes GHSA-p4f5-76q4-ffq7, which reaches only a development
+  server exposed to the network.
+- **Guzzle moves to 8.8.1.** That closes the six advisories Composer's
+  audit listed against `guzzlehttp/guzzle`. Newer advisories against
+  `phpseclib/phpseclib` and `league/commonmark` are still open, because
+  their fixed releases are inside the seven day release cooldown; they
+  follow in the next release.
 
 ## [0.1.19] - 2026-11-12
 
@@ -571,7 +576,8 @@ history that led to it.
 - English interface with a German translation, following the browser language
   unless the profile says otherwise.
 
-[Unreleased]: https://github.com/Imgrund/hybridlog/compare/v0.1.19...HEAD
+[Unreleased]: https://github.com/Imgrund/hybridlog/compare/v0.1.20...HEAD
+[0.1.20]: https://github.com/Imgrund/hybridlog/compare/v0.1.19...v0.1.20
 [0.1.19]: https://github.com/Imgrund/hybridlog/compare/v0.1.18...v0.1.19
 [0.1.18]: https://github.com/Imgrund/hybridlog/compare/v0.1.17...v0.1.18
 [0.1.17]: https://github.com/Imgrund/hybridlog/compare/v0.1.16...v0.1.17
