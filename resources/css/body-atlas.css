@@ -1,0 +1,38 @@
+/* ------------------------------------------------------------------
+   Body atlas: the frame of the body tab.
+
+   The figure is what everything beside it talks about, so on a wide
+   page it stays on screen while the readings scroll past it. On a phone
+   it leads and the readings follow.
+   ------------------------------------------------------------------ */
+.body-atlas,
+.body-atlas-side {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    gap: 0.75rem;
+}
+
+/* A double tap goes closer to a muscle. The second one may meet the sheet
+   the first one brought up, and must not zoom the page there either. */
+.body-atlas {
+    touch-action: manipulation;
+}
+
+@media (min-width: 1024px) {
+    .body-atlas {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr);
+        align-items: start;
+        gap: 1rem;
+    }
+
+    .body-atlas-side {
+        gap: 1rem;
+    }
+
+    .body-atlas-stage {
+        position: sticky;
+        /* Under the tab row, which sticks to the top of the window. */
+        top: calc(var(--tabbar-h, 3.5rem) + 0.5rem);
+    }
+}

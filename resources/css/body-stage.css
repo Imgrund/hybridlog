@@ -1,0 +1,826 @@
+/* ------------------------------------------------------------------
+   Body stage: the solid, the flat figures behind it and the time axis.
+
+   One object, not a card with things in it: a studio backdrop whose light
+   falls on the figure, and everything written on it kept to its edges.
+   On a phone it runs edge to edge and fits, axis included, into what the
+   screen has left under the tabs. Inside it everything goes by the width
+   of the stage, which beside the readings is a phone's on a small laptop.
+   ------------------------------------------------------------------ */
+.stage {
+    --stage-ground: var(--page);
+    --stage-light: color-mix(in oklab, var(--card) 92%, var(--text-primary));
+    --stage-line: color-mix(in oklab, var(--text-primary) 16%, transparent);
+    position: relative;
+    container: stage / inline-size;
+    isolation: isolate;
+    display: grid;
+    grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr);
+    height: clamp(27rem, calc(100svh - var(--tabbar-h, 3.5rem) - 5rem), 62rem);
+    overflow: clip;
+    border: 1px solid var(--hairline);
+    border-radius: var(--radius-md);
+    background:
+        radial-gradient(62% 48% at 50% 40%, var(--stage-light), transparent 100%),
+        linear-gradient(var(--card), var(--stage-ground) 88%);
+}
+
+@media (prefers-color-scheme: light) {
+    .stage {
+        --stage-ground: color-mix(in oklab, var(--page) 96%, black);
+        --stage-light: color-mix(in oklab, var(--card) 60%, white);
+    }
+}
+
+@media (max-width: 639px) {
+    .stage {
+        margin-inline: -1rem;
+        border-width: 0 0 1px;
+        border-radius: 0;
+    }
+}
+
+.stage-skip {
+    position: absolute;
+    z-index: 5;
+    top: 0.5rem;
+    left: 0.5rem;
+    padding: 0.5rem 0.8rem;
+    border-radius: var(--radius-xs);
+    background: var(--card-2);
+    color: var(--text-primary);
+    font-size: 0.85rem;
+    font-weight: 600;
+}
+
+.stage-skip:not(:focus-visible) {
+    clip-path: inset(50%);
+    pointer-events: none;
+}
+
+/* ---------------------------------------------------------- controls */
+.stage-bar {
+    position: relative;
+    z-index: 3;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    min-height: 2.75rem;
+    /* The words stand on the gutter, not the boxes around them. */
+    padding: 0.35rem 0.4rem 0;
+}
+
+.seg {
+    display: inline-flex;
+}
+
+/* A word is the control; the chosen one carries the tape. */
+.seg-btn {
+    position: relative;
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+    padding-inline: 0.6rem;
+    border-radius: var(--radius-xs);
+    color: var(--text-secondary);
+    font-size: 0.85rem;
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: color 140ms ease;
+}
+
+.seg-btn::after {
+    content: "";
+    position: absolute;
+    inset: auto 0.6rem 0.5rem;
+    height: 3px;
+    background: var(--tape-blue);
+    clip-path: polygon(0 0, 100% 0, calc(100% - 2px) 100%, 2px 100%);
+    opacity: 0;
+    transform: scaleX(0.4);
+    transition: opacity 140ms ease, transform 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.seg-btn:hover {
+    color: var(--text-primary);
+}
+
+.seg-btn[aria-pressed='true'] {
+    color: var(--text-primary);
+}
+
+.seg-btn[aria-pressed='true']::after {
+    opacity: 1;
+    transform: none;
+}
+
+.stage-btn {
+    display: grid;
+    place-items: center;
+    width: 2.75rem;
+    height: 2.75rem;
+    flex: none;
+    border-radius: 999px;
+    color: var(--text-secondary);
+    cursor: pointer;
+    transition: color 140ms ease, opacity 140ms ease;
+}
+
+.stage-btn:hover {
+    color: var(--text-primary);
+}
+
+.stage-btn:disabled {
+    opacity: 0.32;
+    cursor: default;
+}
+
+.stage-btn svg {
+    width: 1.5rem;
+    height: 1.5rem;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.75;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.stage :is(button, .axis-track, .bm-stage):focus-visible,
+.stage-skip:focus-visible {
+    outline: 2px solid var(--tape-blue-light);
+    outline-offset: -2px;
+}
+
+@container stage (min-width: 560px) {
+    .stage-bar {
+        padding: 0.6rem 0.9rem 0;
+    }
+}
+
+/* -------------------------------------------------------- the figure */
+.stage-view {
+    position: relative;
+    min-height: 0;
+}
+
+.bm-stage {
+    position: absolute;
+    inset: 0;
+    touch-action: pan-y;
+    cursor: grab;
+    opacity: 0;
+    transition: opacity 420ms ease;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.stage[data-solid] .bm-stage {
+    opacity: 1;
+}
+
+.bm-stage:active {
+    cursor: grabbing;
+}
+
+/* Up close the body leaves the view on all sides. It fades there instead
+   of being cut, and it fades out below the legend, which has to be read
+   on an empty ground. Under an open sheet there is no legend. */
+.bm-stage[data-close] canvas {
+    --under-key: 3.25rem;
+    -webkit-mask-image: linear-gradient(transparent var(--under-key), #000 calc(var(--under-key) + 1.75rem) calc(100% - 2.5rem), transparent);
+    mask-image: linear-gradient(transparent var(--under-key), #000 calc(var(--under-key) + 1.75rem) calc(100% - 2.5rem), transparent);
+}
+
+@media (max-width: 1023px) {
+    .stage[data-picked] .bm-stage canvas {
+        --under-key: 0rem;
+    }
+}
+
+.bm-stage canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+}
+
+/* The flat figures stand where the solid will, side by side at one scale:
+   the height of the stage or its width decides for both of them. */
+.bm-figures {
+    --bm-height: min(100cqh, 50cqw * var(--bm-tall) / var(--bm-post));
+    position: absolute;
+    inset: 3.6rem 0.75rem 0.75rem;
+    container-type: size;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    transition: opacity 320ms ease, visibility 0s;
+}
+
+/* A small stage has no room for the pills, the findings list carries their
+   words. The margin they stood in is cut off evenly on both sides. */
+.bm-figures > * {
+    display: flex;
+    flex: 0 0 50%;
+    justify-content: center;
+    overflow: hidden;
+}
+
+.bm-pill-group {
+    display: none;
+}
+
+.bm-fig {
+    flex: none;
+    height: var(--bm-height);
+}
+
+.bm-contour {
+    fill: none;
+    stroke: var(--stage-line);
+    stroke-width: 2;
+    stroke-linejoin: round;
+}
+
+.stage[data-solid] .bm-figures {
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity 320ms ease, visibility 0s 320ms;
+}
+
+@container stage (min-width: 560px) {
+    .bm-figures {
+        --bm-height: min(100cqh, 100cqw * var(--bm-tall) / (var(--bm-ant) + var(--bm-post)));
+        inset: 4.25rem 1.5rem 1.25rem;
+    }
+
+    .bm-figures > * {
+        flex: none;
+    }
+
+    .bm-pill-group {
+        display: inline;
+    }
+}
+
+.stage-loading {
+    position: absolute;
+    inset: 0 0 auto;
+    height: 2px;
+    background: linear-gradient(var(--tape-blue-light), var(--tape-blue-light)) no-repeat;
+    background-size: calc(var(--progress, 0) * 100%) 100%;
+    transition: background-size 400ms ease-out;
+}
+
+/* ------------------------------------------------------------ labels */
+.tag-lines {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+    pointer-events: none;
+    fill: none;
+    stroke: color-mix(in oklab, var(--text-primary) 62%, transparent);
+    stroke-width: 1;
+}
+
+.tag-lines circle {
+    fill: var(--text-primary);
+    stroke: var(--page);
+    stroke-width: 1.5;
+}
+
+.tag-lines .is-symptom {
+    fill: var(--map-symptom);
+    stroke: var(--map-symptom-ink);
+}
+
+.tag {
+    position: absolute;
+    top: 0;
+    left: 0;
+    display: grid;
+    min-width: 5rem;
+    max-width: 7.25rem;
+    text-align: left;
+    cursor: pointer;
+    transition: opacity 220ms ease, visibility 220ms;
+    will-change: transform;
+}
+
+.tag[data-off] {
+    opacity: 0;
+    visibility: hidden;
+}
+
+.tag[data-column='right'] {
+    text-align: right;
+}
+
+.tag-name {
+    font-size: 0.8125rem;
+    font-weight: 700;
+    line-height: 1.2;
+}
+
+.tag-value {
+    margin-top: 0.7rem;
+    font-family: "Hybrid Display", "Arial Narrow", sans-serif;
+    font-size: 1.35rem;
+    font-weight: 600;
+    line-height: 1.05;
+}
+
+.tag-note,
+.tag-symptom {
+    font-size: 0.75rem;
+    line-height: 1.35;
+    color: var(--text-secondary);
+}
+
+.tag-symptom {
+    justify-self: start;
+    margin-top: 0.2rem;
+    padding: 0.05rem 0.35rem;
+    border-radius: var(--radius-mark);
+    background: var(--map-symptom);
+    color: var(--map-symptom-ink);
+    font-weight: 700;
+}
+
+.tag[data-column='right'] .tag-symptom {
+    justify-self: end;
+}
+
+@container stage (min-width: 560px) {
+    .tag {
+        max-width: 10rem;
+    }
+
+    .tag-name {
+        font-size: 0.95rem;
+    }
+
+    .tag-value {
+        font-size: 1.9rem;
+    }
+
+    .tag-note {
+        font-size: 0.85rem;
+    }
+}
+
+.stage-fresh {
+    position: absolute;
+    top: 38%;
+    left: 1.5rem;
+    font-size: 1rem;
+    font-weight: 700;
+}
+
+/* ------------------------------------------------------------ legend */
+.key {
+    position: absolute;
+    z-index: 1;
+    top: 0.3rem;
+    left: 1rem;
+    /* Never as far as the head, which stands in the middle. */
+    width: min(8.75rem, 50cqw - 3.4rem);
+    pointer-events: none;
+}
+
+.key-name,
+.key-ticks,
+.key-ends,
+.key-marks {
+    font-size: 0.75rem;
+    line-height: 1.3;
+    color: var(--text-secondary);
+}
+
+.key-strip {
+    height: 0.4rem;
+    margin-top: 0.25rem;
+    border-radius: 1px;
+    background: linear-gradient(90deg,
+        var(--map-neutral) 0 9.09%, var(--load-0) 9.09% 18.18%, var(--load-1) 18.18% 27.27%, var(--load-2) 27.27% 36.36%,
+        var(--load-3) 36.36% 45.45%, var(--load-4) 45.45% 54.54%, var(--load-5) 54.54% 63.63%, var(--load-6) 63.63% 72.72%,
+        var(--load-7) 72.72% 81.81%, var(--load-8) 81.81% 90.9%, var(--load-9) 90.9%);
+    box-shadow: 0 0 0 1px var(--stage-line);
+}
+
+.key-ticks {
+    position: relative;
+    height: 1.3em;
+    margin-top: 0.15rem;
+}
+
+.key-ticks span {
+    position: absolute;
+    transform: translateX(-50%);
+}
+
+.key-ticks span:first-child {
+    transform: none;
+}
+
+.key-ticks span:last-child {
+    transform: translateX(-100%);
+}
+
+.key-ends {
+    display: flex;
+    justify-content: space-between;
+    margin-top: 0.15rem;
+}
+
+.key-marks {
+    position: absolute;
+    z-index: 1;
+    top: 0.3rem;
+    right: 1rem;
+    display: grid;
+    gap: 0.15rem;
+    pointer-events: none;
+}
+
+.key-marks li {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.4rem;
+}
+
+.key-swatch {
+    order: 2;
+    width: 0.7rem;
+    height: 0.7rem;
+    border-radius: 2px;
+}
+
+.key-flag {
+    box-shadow: inset 0 0 0 2px var(--map-flag);
+}
+
+.key-symptom {
+    border-radius: 50%;
+    background: var(--map-symptom);
+}
+
+.key-hatch {
+    background: repeating-linear-gradient(45deg, var(--map-hatch) 0 2px, var(--map-neutral) 2px 5px);
+}
+
+@container stage (min-width: 560px) {
+    .key {
+        top: 0.6rem;
+        left: 1.5rem;
+        width: 12rem;
+    }
+
+    .key-marks {
+        top: 0.6rem;
+        right: 1.5rem;
+    }
+}
+
+/* ------------------------------------------------- turning and zoom */
+.turn {
+    position: absolute;
+    z-index: 2;
+    inset: auto 0.35rem 0.1rem;
+    display: grid;
+    grid-template-columns: auto auto 1fr auto auto;
+    align-items: center;
+    pointer-events: none;
+}
+
+.turn > * {
+    pointer-events: auto;
+}
+
+/* The strip of tape on the turntable, naming the side that faces the
+   reader; pressing it brings the front back. */
+.turn-side {
+    justify-self: center;
+    display: grid;
+    place-items: center;
+    min-width: 5rem;
+    min-height: 2.75rem;
+    /* On a small stage the turntable reaches lower than the buttons. */
+    padding-top: 0.8rem;
+    cursor: pointer;
+}
+
+@container stage (min-width: 560px) {
+    .turn-side {
+        padding-top: 0;
+    }
+}
+
+.turn-side > :first-child {
+    grid-area: 1 / 1;
+    padding: 0.25rem 0.9rem 0.35rem;
+    background: var(--tape-blue);
+    clip-path: polygon(0 0, 100% 0, calc(100% - 4px) 100%, 3px 100%);
+    color: #fff;
+    font-size: 0.78rem;
+    font-weight: 700;
+    line-height: 1.35;
+}
+
+/* Two arrows beside the strip say that the body turns, until somebody has
+   turned it. */
+.turn-side::before,
+.turn-side::after {
+    content: "";
+    grid-area: 1 / 1;
+    width: 0.5rem;
+    height: 0.5rem;
+    border: solid var(--tape-blue-light);
+    border-width: 0 0 2px 2px;
+    opacity: 0;
+    transform: translateX(-3.4rem) rotate(45deg);
+    transition: opacity 320ms ease;
+}
+
+.turn-side::after {
+    transform: translateX(3.4rem) rotate(225deg);
+}
+
+.turn-side[data-hint]::before,
+.turn-side[data-hint]::after {
+    opacity: 1;
+}
+
+/* --------------------------------------------------------- time axis */
+.axis {
+    --axis-text: 0.75rem;
+    position: relative;
+    z-index: 2;
+    padding: 0 1rem 0.5rem;
+}
+
+.axis-head {
+    display: grid;
+    grid-template-columns: 2.75rem minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0.25rem;
+    min-height: 2.75rem;
+}
+
+.axis-play {
+    margin-left: -0.5rem;
+    color: var(--text-primary);
+}
+
+.axis-play .axis-icon {
+    fill: currentColor;
+    stroke-width: 1;
+}
+
+.axis-readout {
+    display: flex;
+    align-items: baseline;
+    gap: 0.6rem;
+    min-width: 0;
+    font-size: 0.85rem;
+    white-space: nowrap;
+}
+
+.axis-readout strong {
+    font-weight: 700;
+}
+
+/* A narrow stage gives the session a line of its own: beside the moment
+   the end of its minutes was cut off, and 107 read as 10. */
+@container stage (max-width: 559px) {
+    .axis-readout {
+        flex-direction: column;
+        gap: 0;
+        line-height: 1.3;
+    }
+}
+
+.axis-session,
+.axis-ahead {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: var(--text-secondary);
+}
+
+.axis-session .kind {
+    margin-right: 0.15rem;
+}
+
+.axis-now {
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+    padding-inline: 0.5rem;
+    border-radius: var(--radius-xs);
+    font-size: 0.85rem;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.axis-now:disabled {
+    color: var(--text-muted);
+    cursor: default;
+}
+
+.axis-track {
+    position: relative;
+    height: 4.25rem;
+    border-radius: 2px;
+    touch-action: pan-y;
+    cursor: ew-resize;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.axis-track > * {
+    position: absolute;
+    pointer-events: none;
+}
+
+.axis-days {
+    inset: 0;
+}
+
+.axis-day {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    border-left: 1px solid transparent;
+    font-size: var(--axis-text);
+    line-height: 1.15rem;
+    color: var(--text-secondary);
+}
+
+.axis-day b {
+    font-weight: 500;
+}
+
+.axis-day i {
+    font-style: normal;
+}
+
+/* A week begins. */
+.axis-day[data-week] {
+    border-left-color: var(--hairline);
+}
+
+.axis-day[data-today] {
+    color: var(--text-primary);
+    background: linear-gradient(color-mix(in oklab, var(--text-primary) 7%, transparent), transparent);
+}
+
+.axis-day[data-today] b {
+    font-weight: 700;
+}
+
+/* What the decay makes of the days ahead is a projection and looks like
+   one: hatched ground, broken line. */
+.axis-ahead-field {
+    top: 0;
+    right: 0;
+    bottom: 1.2rem;
+    background: repeating-linear-gradient(-45deg, var(--stage-line) 0 1px, transparent 1px 6px);
+}
+
+.axis-curve {
+    inset: 0.25rem 0 1.2rem;
+    width: 100%;
+    height: calc(100% - 1.45rem);
+    overflow: visible;
+}
+
+.axis-curve-fill {
+    fill: color-mix(in oklab, var(--text-primary) 9%, transparent);
+}
+
+.axis-curve-line {
+    fill: none;
+    stroke: color-mix(in oklab, var(--text-primary) 34%, transparent);
+    stroke-width: 1;
+    vector-effect: non-scaling-stroke;
+}
+
+.axis-marks {
+    inset: 0.25rem 0 1.2rem;
+    border-bottom: 1px solid var(--baseline);
+}
+
+.axis-mark {
+    position: absolute;
+    bottom: 0;
+    width: 2px;
+    height: calc(0.6rem + var(--rise) * (100% - 0.9rem));
+    margin-left: -1px;
+    background: linear-gradient(var(--text-primary), color-mix(in oklab, var(--text-primary) 35%, transparent));
+    transform-origin: bottom;
+}
+
+.axis-mark .kind {
+    position: absolute;
+    top: -4px;
+    left: -3px;
+    width: 8px;
+    height: 8px;
+}
+
+/* The stem would show through the ring. */
+.axis-mark .kind[data-kind='other'] {
+    background: var(--stage-ground);
+}
+
+.axis-mark[data-struck] {
+    animation: axis-strike 420ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@keyframes axis-strike {
+    from {
+        transform: scaleY(1.25);
+        filter: brightness(1.6);
+    }
+}
+
+.axis-window {
+    top: 0;
+    bottom: 1.2rem;
+    border-inline: 2px solid var(--tape-blue);
+    background: color-mix(in oklab, var(--tape-blue) 22%, transparent);
+}
+
+.axis-present {
+    top: 0;
+    bottom: 1.2rem;
+    width: 0;
+    border-left: 1px dashed var(--text-secondary);
+}
+
+/* The cursor is a strip of tape stuck over the edge. */
+.axis-cursor {
+    top: -0.2rem;
+    bottom: 1.2rem;
+    width: 2px;
+    margin-left: -1px;
+    background: var(--tape-blue-light);
+}
+
+.axis-cursor::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 50%;
+    width: 0.8rem;
+    height: 0.45rem;
+    margin-left: -0.4rem;
+    background: var(--tape-blue-light);
+    clip-path: polygon(0 0, 100% 0, calc(100% - 1px) 100%, 2px 100%);
+}
+
+.axis[data-window] .axis-cursor {
+    opacity: 0;
+}
+
+@container stage (min-width: 560px) {
+    .axis {
+        --axis-text: 0.8rem;
+        padding: 0 1.5rem 0.9rem;
+    }
+
+    .axis-track {
+        height: 5.5rem;
+    }
+}
+
+@container stage (max-width: 359px) {
+    .axis-day i,
+    .key-ticks span:nth-child(4) {
+        display: none;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .bm-stage,
+    .bm-figures,
+    .stage[data-solid] .bm-figures,
+    .stage-loading,
+    .seg-btn,
+    .seg-btn::after,
+    .stage-btn,
+    .tag {
+        transition: none;
+    }
+
+    .axis-mark[data-struck] {
+        animation: none;
+    }
+}

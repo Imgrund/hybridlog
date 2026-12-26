@@ -16,7 +16,10 @@
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="manifest" href="/manifest.webmanifest">
-<meta name="theme-color" content="#0b0c0f">
+{{-- The page colour of either theme (--page in app.css), so the browser's
+     own bar continues the page instead of framing it. --}}
+<meta name="theme-color" content="#111315" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#eeece4" media="(prefers-color-scheme: light)">
 @vite(['resources/css/app.css', 'resources/js/app.js'])
 {{-- The only script here that is not this app's own, and only where an
      operator asked for it by filling both lines (see config/analytics.php).

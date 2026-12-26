@@ -1,0 +1,11 @@
+# Pinned: another release of the decimator or the unwrapper is another
+# figure, and its exposure would have to be measured again.
+edt==3.1.2
+embreex==4.4.0.post1
+meshoptimizer==0.2.30a0
+numpy==2.5.5
+pillow==13.0.0
+pymeshlab==2025.7.post1
+scikit-image==0.26.0
+scipy==1.18.1
+xatlas==0.0.11

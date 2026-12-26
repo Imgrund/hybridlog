@@ -1,0 +1,1627 @@
+/* ------------------------------------------------------------------
+   Body insights: what the figure means for the next session, the zone
+   ledger and the detail of one zone.
+
+   Three colours with one job each. The load ramp is load and nothing
+   else. The blue tape is the moment being looked at: the playhead of the
+   ledger, the cursor of a curve, the crosshair of a chart. Plain ink is
+   readiness and everything that is printed.
+   ------------------------------------------------------------------ */
+
+/* The cards of the side column count the room they have, not the screen:
+   the column is 490 px wide on a small laptop and 690 on a desktop. */
+.insight {
+    container: insight / inline-size;
+}
+
+.insight > .card-head {
+    flex-wrap: nowrap;
+    align-items: center;
+    min-height: 1.75rem;
+}
+
+.moment {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    position: relative;
+    flex: none;
+    min-height: 1.5rem;
+    margin-left: auto;
+    padding: 0 0.6rem;
+    border-radius: 999px;
+    background: color-mix(in oklab, var(--tape-blue) 92%, black);
+    color: var(--on-tape);
+    font-size: 0.75rem;
+    font-weight: 700;
+    line-height: 1.3;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+/* The pill stays a caption in size; the finger gets the rest around it. */
+.moment::after {
+    content: '';
+    position: absolute;
+    inset: -0.65rem -0.35rem;
+}
+
+/* Words the line of the moment can come to stand on: the date of the running
+   week from Thursday on, the hour a zone is free when that is near, the name
+   between two curves. They stay over the line, with a rim of card around. */
+.ledger-date,
+.course-back-name,
+.plot ~ .plot > .plot-name {
+    z-index: 2;
+    -webkit-text-stroke: 5px var(--card);
+    paint-order: stroke fill;
+}
+
+/* The shape a session goes by, on every surface that draws one. Shape and
+   not colour: colour already says how much. */
+.kind {
+    flex: none;
+    display: inline-block;
+    width: 7px;
+    height: 7px;
+    background: var(--text-primary);
+}
+
+.kind[data-kind='strength'] {
+    border-radius: 1px;
+}
+
+.kind[data-kind='mixed'] {
+    border-radius: 1px;
+    transform: rotate(45deg) scale(0.88);
+}
+
+.kind[data-kind='endurance'] {
+    border-radius: 50%;
+}
+
+.kind[data-kind='other'] {
+    border: 1.5px solid var(--text-primary);
+    border-radius: 50%;
+    background: none;
+}
+
+.card-key {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 1rem;
+    margin-top: 0.6rem;
+    font-size: 0.75rem;
+    color: var(--text-secondary);
+}
+
+.card-key li {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+}
+
+/* ------------------------------------------------------------------
+   Zone ledger
+   ------------------------------------------------------------------ */
+.ledger {
+    --name: 5.6rem;
+    --fresh: 2.7rem;
+    --sets: 0rem;
+    --free: 0rem;
+    --row: 2.75rem;
+    --swell: calc(var(--row) - 0.7rem);
+    position: relative;
+    /* Room for the flag of the playhead. */
+    padding-top: 1.45rem;
+}
+
+/* The mark of a complaint stands beside the longest name, not on its bars. */
+@container insight (max-width: 27.99rem) {
+    .ledger:has(.ledger-symptom) {
+        --name: 6.5rem;
+    }
+}
+
+@container insight (min-width: 28rem) {
+    .ledger {
+        --name: 7.9rem;
+        --fresh: 3.4rem;
+        --free: 5.4rem;
+    }
+}
+
+@container insight (min-width: 40rem) {
+    .ledger {
+        --sets: 6.4rem;
+    }
+}
+
+/* A finger gets its 44 px, a mouse a table it can take in at once. */
+@media (min-width: 1024px) and (pointer: fine) {
+    .ledger {
+        --row: 2.0625rem;
+    }
+}
+
+/* A row reaches half a step beyond the text on both sides, so that the mark
+   of an open one does not touch it. */
+.ledger-table {
+    --edge: 0.5rem;
+    width: calc(100% + 2 * var(--edge));
+    margin-inline: calc(-1 * var(--edge));
+    table-layout: fixed;
+    border-spacing: 0;
+    text-align: left;
+}
+
+.ledger-col-name {
+    width: calc(var(--name) + var(--edge));
+}
+
+.ledger-table tr > :first-child {
+    padding-left: var(--edge);
+}
+
+.ledger-table tr > :last-child {
+    padding-right: var(--edge);
+}
+
+.ledger-col-fresh {
+    width: var(--fresh);
+}
+
+.ledger-col-sets {
+    width: var(--sets);
+}
+
+.ledger-col-free {
+    width: calc(var(--free) + var(--edge));
+}
+
+@container insight (max-width: 39.99rem) {
+    .ledger-sets,
+    .ledger-col-sets {
+        display: none;
+    }
+}
+
+@container insight (max-width: 27.99rem) {
+    .ledger-free,
+    .ledger-col-free {
+        display: none;
+    }
+
+    .ledger-col-fresh {
+        width: calc(var(--fresh) + var(--edge));
+    }
+
+    .ledger-table tr > .ledger-fresh {
+        padding-right: var(--edge);
+    }
+}
+
+.ledger-table thead th {
+    height: 1.15rem;
+    padding-block: 0;
+    vertical-align: middle;
+    font-size: 0.72rem;
+    font-weight: 600;
+    line-height: 1.15rem;
+    white-space: nowrap;
+    color: var(--text-muted);
+}
+
+.ledger-table thead th:nth-last-child(-n + 3) {
+    text-align: right;
+}
+
+.ledger-table thead th {
+    position: relative;
+}
+
+.ledger-date {
+    position: absolute;
+    inset: 0 auto auto 0.3rem;
+}
+
+/* On a phone a date in the last third would run into the heading beside the
+   matrix, and on the smallest two of them into each other. */
+@container insight (max-width: 27.99rem) {
+    .ledger-date[data-late] {
+        opacity: 0;
+    }
+}
+
+@container insight (max-width: 18.49rem) {
+    .ledger-date > span {
+        display: none;
+    }
+}
+
+/* A week begins here: the one line the eye counts days from. */
+.ledger-week {
+    box-shadow: inset 1px 0 0 var(--hairline);
+}
+
+.ledger-table tbody th {
+    padding-block: 0;
+    font-weight: 600;
+}
+
+.ledger-table tbody tr {
+    position: relative;
+    height: var(--row);
+}
+
+.ledger-table tbody button {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    width: 100%;
+    height: var(--row);
+    padding: 0 0.35rem 0 0;
+    font-size: 0.86rem;
+    line-height: 1.15;
+    text-align: left;
+    cursor: pointer;
+}
+
+.ledger-symptom {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 1rem;
+    height: 1rem;
+    border-radius: 50%;
+    background: var(--map-symptom);
+    color: var(--map-symptom-ink);
+    font-size: 0.72rem;
+    font-style: normal;
+    font-weight: 800;
+    line-height: 1;
+}
+
+.ledger-lane {
+    --row: 1.5rem;
+}
+
+.ledger-lane th {
+    font-size: 0.72rem;
+    color: var(--text-muted);
+}
+
+.ledger-lane td {
+    text-align: center;
+    line-height: 0;
+}
+
+.ledger-lane .kind + .kind {
+    display: block;
+    margin: 3px auto 0;
+}
+
+/* Over the playhead, which stands on today's column most of the time. */
+.ledger-lane .kind {
+    position: relative;
+    z-index: 1;
+    vertical-align: middle;
+    box-shadow: 0 0 0 1.5px var(--card);
+}
+
+/* The days stand 7 px apart here: a mark of full size would lose a piece of
+   its shape to the rim of the next one. */
+@container insight (max-width: 18.49rem) {
+    .ledger-lane .kind {
+        width: 5px;
+        height: 5px;
+    }
+}
+
+.ledger-table td {
+    position: relative;
+    padding-block: 0;
+}
+
+.ledger-table td[data-day] {
+    cursor: pointer;
+}
+
+/* One day of one zone. Height and colour are the same reading on the same
+   curve, so a session swells the row and runs out as a tail. */
+.ledger-table td[style]::before {
+    content: '';
+    position: absolute;
+    inset: 50% 1px auto;
+    height: max(2px, calc(var(--h) * var(--swell)));
+    border-radius: 2px;
+    background: var(--c);
+    transform: translateY(-50%);
+}
+
+/* Not trained yet, only computed: the outline of a day, not the day. */
+.ledger-table td.ledger-ahead::before {
+    border: 1.5px solid var(--c);
+    background: none;
+}
+
+/* The stimulus rides on the crest of its own swell. */
+.ledger-table td.ledger-hit::after {
+    content: '';
+    position: absolute;
+    top: calc(50% - max(1px, var(--h) * var(--swell) / 2) - 4px);
+    left: calc(50% - 2.5px);
+    width: 5px;
+    height: 2px;
+    border-radius: 1px;
+    background: var(--text-primary);
+}
+
+.ledger-table tbody :is(.ledger-fresh, .ledger-sets, .ledger-free) {
+    font-size: 0.8rem;
+    text-align: right;
+    white-space: nowrap;
+    color: var(--text-secondary);
+}
+
+.ledger-table tbody .ledger-fresh b {
+    font-size: 0.95rem;
+    font-weight: 700;
+    color: var(--text-primary);
+}
+
+.ledger-table tbody .ledger-sets b {
+    display: inline-block;
+    min-width: 1.9rem;
+    font-weight: 600;
+}
+
+.ledger-table tbody .ledger-free:not([data-free]) {
+    color: var(--text-primary);
+}
+
+/* Weekly sets against the corridor: the band is where a week should end,
+   the bar is where it stands. */
+.bullet {
+    position: relative;
+    display: inline-block;
+    width: 3.4rem;
+    height: 0.5rem;
+    margin-right: 0.3rem;
+    vertical-align: middle;
+    background: linear-gradient(to right, transparent 41.67%, var(--map-hatch) 41.67% 83.33%, transparent 83.33%)
+        center / 100% 100% no-repeat;
+    border-radius: 2px;
+}
+
+.bullet::before {
+    content: '';
+    position: absolute;
+    inset: 50% 0 auto;
+    height: 1px;
+    background: var(--baseline);
+}
+
+.bullet::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 0;
+    width: calc(var(--v) * 100%);
+    height: 3px;
+    border-radius: 1px;
+    background: var(--text-primary);
+    transform: translateY(-50%);
+}
+
+.ledger-none span {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 1.15rem;
+    margin: 0 1px;
+    border-radius: 2px;
+    background: repeating-linear-gradient(45deg, var(--map-hatch) 0 1px, var(--map-neutral) 1px 4px);
+    font-size: 0.72rem;
+    color: var(--text-secondary);
+}
+
+/* What a row says about itself is drawn once over its whole width, behind
+   the cells. */
+.ledger-table tr[data-zone] th::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: 10px;
+    pointer-events: none;
+}
+
+.ledger-table tr[data-zone]:is(:hover, .is-lit) th::after {
+    background: color-mix(in oklab, var(--text-primary) 6%, transparent);
+}
+
+.ledger-table tr.is-open th::after {
+    background: color-mix(in oklab, var(--text-primary) 8%, transparent);
+    box-shadow: inset 0 0 0 1.5px var(--text-primary);
+}
+
+/* While a kind of session is looked at, its zones stay and the rest step
+   back, here as on the figure. */
+.ledger-table tr.is-back td::before,
+.ledger-table tr.is-back td::after {
+    opacity: 0.25;
+}
+
+.ledger-table tbody tr.is-back :is(button, b, .ledger-sets, .ledger-free, .ledger-free:not([data-free])) {
+    color: var(--text-muted);
+}
+
+.ledger-table tr.is-back .bullet {
+    opacity: 0.4;
+}
+
+.ledger-table :is(td, button):focus-visible {
+    z-index: 1;
+    outline: 2px solid var(--text-primary);
+    outline-offset: -2px;
+    border-radius: 3px;
+}
+
+/* The playhead: which moment the figures beside the matrix belong to. */
+.ledger-axis {
+    position: absolute;
+    inset: 0 calc(var(--fresh) + var(--sets) + var(--free)) 0 var(--name);
+    pointer-events: none;
+}
+
+/* The whole day under the playhead, below the dates: the cells hold the end
+   of a day. Not moved by multiples of its own width, which Safari rounds to a
+   pixel first and is three off by the last column. */
+.ledger-day {
+    position: absolute;
+    inset: 2.6rem auto 0 calc(var(--day) / var(--days) * 100%);
+    width: calc(100% / var(--days));
+    background: color-mix(in oklab, var(--tape-blue-light) 16%, transparent);
+}
+
+.ledger-play {
+    position: absolute;
+    inset: 1.2rem auto 0 calc(var(--x) * 100%);
+    width: 2px;
+    margin-left: -1px;
+    border-radius: 1px;
+    background: var(--tape-blue-light);
+}
+
+.ledger-flag {
+    position: absolute;
+    top: 0;
+    left: calc(var(--x) * 100%);
+    padding: 0.05rem 0.4rem;
+    border-radius: 3px;
+    background: color-mix(in oklab, var(--tape-blue) 92%, black);
+    color: var(--on-tape);
+    font-size: 0.72rem;
+    font-weight: 700;
+    line-height: 1.15rem;
+    white-space: nowrap;
+    transform: translateX(calc(var(--x) * -100%));
+}
+
+.card-key-ahead {
+    width: 7px;
+    height: 12px;
+    border: 1.5px solid var(--load-4);
+    border-radius: 2px;
+}
+
+/* Nothing measured yet: the zones by name alone. */
+.zone-names {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
+    margin: 0.4rem -0.5rem 0;
+}
+
+.zone-names button {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    width: 100%;
+    min-height: 2.75rem;
+    padding-inline: 0.5rem;
+    border-radius: 10px;
+    font-size: 0.86rem;
+    text-align: left;
+    color: var(--text-secondary);
+    cursor: pointer;
+}
+
+.zone-names button:hover {
+    background: color-mix(in oklab, var(--text-primary) 6%, transparent);
+}
+
+.zone-names button[aria-pressed='true'] {
+    box-shadow: inset 0 0 0 1.5px var(--text-primary);
+}
+
+/* ------------------------------------------------------------------
+   Outlook: free for which session
+   ------------------------------------------------------------------ */
+.outlook-board {
+    margin-top: 0.35rem;
+}
+
+.outlook-row {
+    --ink: var(--text-muted);
+    display: grid;
+    grid-template: 'mark name when limit' auto 'bar bar bar bar' auto / 1.25rem auto minmax(0, 1fr) auto;
+    align-items: baseline;
+    gap: 0.3rem 0.55rem;
+    width: calc(100% + 1rem);
+    min-height: 3.25rem;
+    margin-inline: -0.5rem;
+    padding: 0.45rem 0.5rem 0.6rem;
+    border-radius: 10px;
+    text-align: left;
+    cursor: pointer;
+    isolation: isolate;
+}
+
+.outlook-row[data-state='free'] {
+    --ink: var(--text-primary);
+}
+
+.outlook-row:hover {
+    background: color-mix(in oklab, var(--text-primary) 6%, transparent);
+}
+
+.outlook-row[aria-pressed='true'] {
+    background: color-mix(in oklab, var(--text-primary) 8%, transparent);
+    box-shadow: inset 0 0 0 1.5px var(--text-primary);
+}
+
+/* Ready is a filled disc with a tick, not ready an empty ring: the shape
+   says it before the colour does. */
+.outlook-mark {
+    grid-area: mark;
+    align-self: center;
+    display: grid;
+    place-items: center;
+    width: 1.25rem;
+    height: 1.25rem;
+    border: 2px solid var(--ink);
+    border-radius: 50%;
+}
+
+.outlook-row[data-state='free'] .outlook-mark {
+    background: var(--ink);
+}
+
+.outlook-row[data-state='free'] .outlook-mark::before {
+    content: '';
+    width: 0.32rem;
+    height: 0.56rem;
+    margin-top: -0.12rem;
+    border: solid var(--card);
+    border-width: 0 2px 2px 0;
+    transform: rotate(45deg);
+}
+
+.outlook-name {
+    grid-area: name;
+    font-family: "Hybrid Display", "Arial Narrow", sans-serif;
+    font-size: 1.2rem;
+    font-weight: 600;
+    line-height: 1.2;
+}
+
+.outlook-when {
+    grid-area: when;
+    font-size: 0.86rem;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.outlook-row:not([data-state='free']) :is(.outlook-name, .outlook-when) {
+    color: var(--text-secondary);
+}
+
+.outlook-limit {
+    grid-area: limit;
+    font-size: 0.8rem;
+    text-align: right;
+    white-space: nowrap;
+    color: var(--text-secondary);
+}
+
+.outlook-limit b {
+    margin-left: 0.2rem;
+    font-weight: 700;
+    color: var(--text-primary);
+}
+
+/* What is left in the limiting zone from the left, the load still in it
+   from the right in the colour the figure paints it with. */
+.outlook-bar {
+    --split: calc(var(--f) * 1%);
+    grid-area: bar;
+    position: relative;
+    align-self: center;
+    height: 0.6rem;
+    border-radius: 2px;
+    background: linear-gradient(
+        to right,
+        var(--ink) calc(var(--split) - 1px),
+        transparent calc(var(--split) - 1px) calc(var(--split) + 1px),
+        var(--c) calc(var(--split) + 1px)
+    );
+}
+
+/* The threshold cuts through the bars and runs on between them. */
+.outlook-bar::before,
+.outlook-bar::after {
+    content: '';
+    position: absolute;
+    left: calc(75% - 1px);
+}
+
+.outlook-bar::before {
+    inset-block: 0;
+    width: 2px;
+    background: var(--card);
+}
+
+.outlook-bar::after {
+    inset-block: -0.25rem;
+    z-index: -1;
+    border-left: 2px dashed var(--text-primary);
+}
+
+/* On the smallest phones the zone steps down beside its bar: in one line with
+   the name and the moment the longest would run into them. */
+@container insight (max-width: 20.49rem) {
+    .outlook-row {
+        grid-template: 'mark name when when' auto 'bar bar bar zone' auto / 1.25rem auto minmax(0, 1fr) 6.6rem;
+    }
+
+    .outlook-limit {
+        display: contents;
+    }
+
+    .outlook-limit span {
+        grid-area: zone;
+        align-self: center;
+    }
+
+    .outlook-limit b {
+        grid-area: 1 / 4;
+        justify-self: end;
+    }
+}
+
+.card-key-line {
+    width: 0;
+    height: 12px;
+    border-left: 2px dashed var(--text-primary);
+}
+
+.card-key-load {
+    width: 14px;
+    height: 8px;
+    border-radius: 2px;
+    background: linear-gradient(to right, var(--load-3) 33%, var(--load-6) 33% 66%, var(--load-9) 66%);
+}
+
+@container insight (min-width: 40rem) {
+    .outlook-row {
+        grid-template: 'mark name when bar limit' auto / 1.25rem 5.2rem 6.6rem minmax(0, 1fr) 10.2rem;
+        align-items: center;
+        min-height: 2.5rem;
+        padding-block: 0;
+    }
+
+    /* One threshold through every row, not six ticks. */
+    .outlook-bar::after {
+        inset-block: -0.96rem;
+    }
+}
+
+/* Label, figure and zone share their rows across the facts, so a label
+   that needs two lines does not push its figure out of line. */
+.standout {
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(var(--n), minmax(0, 1fr));
+    margin-top: 0.7rem;
+    border-top: 1px solid var(--hairline);
+}
+
+@container insight (max-width: 39.99rem) {
+    .standout[style*='--n: 4'] {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+/* These stay the facts of now, and say so once the rest has moved on. */
+.standout[data-now]::before {
+    content: attr(data-now);
+    position: absolute;
+    top: -0.6rem;
+    right: 0;
+    padding-left: 0.5rem;
+    background: var(--card);
+    font-size: 0.72rem;
+    line-height: 1.2rem;
+    color: var(--text-secondary);
+}
+
+.standout :is(li, button) {
+    display: grid;
+    grid-row: span 3;
+    grid-template-rows: subgrid;
+}
+
+.standout button {
+    margin-inline: -0.5rem;
+    padding: 0.7rem 0.5rem 0.4rem;
+    border-radius: 10px;
+    text-align: left;
+    cursor: pointer;
+}
+
+.standout button:hover {
+    background: color-mix(in oklab, var(--text-primary) 6%, transparent);
+}
+
+.standout button[aria-pressed='true'] {
+    box-shadow: inset 0 0 0 1.5px var(--text-primary);
+}
+
+.standout-label {
+    font-size: 0.75rem;
+    color: var(--text-secondary);
+}
+
+.standout-figure {
+    font-family: "Hybrid Display", "Arial Narrow", sans-serif;
+    font-size: 1.75rem;
+    font-weight: 600;
+    line-height: 1.25;
+}
+
+.standout-figure small {
+    margin-left: 0.3rem;
+    font-size: 1rem;
+    font-weight: 500;
+    color: var(--text-secondary);
+}
+
+.standout-about {
+    font-size: 0.8rem;
+    color: var(--text-secondary);
+}
+
+/* ------------------------------------------------------------------
+   Detail of one zone or one body system
+   ------------------------------------------------------------------ */
+/* The same cell as the outlook: opening a zone swaps the answer for its
+   reason, and the ledger stays under the hand that opened it. That holds as
+   long as the detail is no taller than the outlook, which is what the height
+   of its curve is set to. */
+.body-atlas-side > :is(.outlook, .bm-panel) {
+    grid-area: 1 / 1;
+}
+
+.bm-panel {
+    scroll-margin-top: calc(var(--tabbar-h, 3.5rem) + 0.75rem);
+}
+
+/* The line of a complaint comes out of the curve, not on top of it. */
+.bm-panel:has(.reported) {
+    --reported: 2.1rem;
+}
+
+.bm-sheet .course {
+    --plot: 6.4rem;
+}
+
+/* On a phone everything in it floats over the page, so it must not hold a
+   row of the page open. */
+.bm-panel:not(.card) {
+    display: contents;
+}
+
+.bm-panel:not(.card) > .bm-berth {
+    position: fixed;
+    z-index: 40;
+    inset-inline: 0;
+    bottom: 0;
+}
+
+/* Name and ways on one line, the reading below them over the full width: a
+   phone has no room for all of it side by side. */
+.bm-sheet-head {
+    display: grid;
+    grid-template: "mini name ways" auto "mini reading reading" auto / auto minmax(0, 1fr) auto;
+    align-items: center;
+}
+
+.bm-sheet-head > h2 {
+    grid-area: name;
+    font-family: "Hybrid Display", "Arial Narrow", sans-serif;
+    font-size: 1.6rem;
+    font-weight: 600;
+    line-height: 1.2;
+}
+
+/* Lifted by what the boxes are taller than the name, and out to the edge by
+   what they are wider than their signs. */
+.bm-ways {
+    grid-area: ways;
+    display: flex;
+    margin: -0.4rem -0.65rem -0.4rem 0.5rem;
+}
+
+.bm-reading {
+    grid-area: reading;
+}
+
+.bm-reading p {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    margin-top: 0.15rem;
+    font-size: 0.95rem;
+    color: var(--text-secondary);
+}
+
+.bm-sheet h2 {
+    font-size: 1.3rem;
+}
+
+/* Without the tint of a deviation the pill has no edge to stand off from. */
+.bm-reading .pill:is([data-status='good'], [data-status='none']) {
+    padding-left: 0;
+}
+
+.bm-reading b {
+    font-weight: 700;
+    color: var(--text-primary);
+}
+
+/* The colour the figure paints the zone with, beside the word for it. */
+.bm-swatch {
+    flex: none;
+    width: 0.8rem;
+    height: 0.8rem;
+    border-radius: 3px;
+}
+
+.bm-swatch[data-unknown] {
+    background: repeating-linear-gradient(45deg, var(--map-hatch) 0 1px, var(--map-neutral) 1px 4px);
+}
+
+/* With room beside the name the directive stands next to it, over the curve
+   that explains it. */
+@container insight (min-width: 40rem) {
+    .bm-panel .course {
+        --plot: calc(8.15rem - var(--reported, 0rem));
+    }
+
+    .bm-panel .insight .advice {
+        position: absolute;
+        right: 8.75rem;
+        bottom: 100%;
+        margin: 0;
+        text-align: right;
+    }
+}
+
+.bm-panel .insight {
+    position: relative;
+}
+
+/* The course of one zone. Colour and height are the same reading, so the
+   area is filled with the ramp at the height each step stands for. */
+.course {
+    --plot: calc(6.45rem - var(--reported, 0rem));
+    margin-top: 0.7rem;
+    /* Room for the flag of the cursor. */
+    padding-top: 1.45rem;
+    touch-action: pan-y;
+    cursor: ew-resize;
+    user-select: none;
+}
+
+.course-plot {
+    position: relative;
+    height: var(--plot);
+    border-bottom: 1px solid var(--baseline);
+}
+
+.course-plot svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+}
+
+.course-area {
+    fill-opacity: 0.32;
+}
+
+.course-area.course-ahead {
+    fill-opacity: 0.1;
+}
+
+.course-line {
+    fill: none;
+    stroke: var(--text-primary);
+    stroke-width: 2.5;
+    stroke-linejoin: round;
+    stroke-linecap: round;
+    vector-effect: non-scaling-stroke;
+}
+
+.course-line.course-ahead {
+    stroke-width: 2;
+    stroke-dasharray: 5 5;
+    stroke-linecap: butt;
+}
+
+/* The threshold is named in the row of the flag, where no curve runs
+   through the words. */
+.course-key {
+    float: left;
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    margin-top: -1.45rem;
+    font-size: 0.75rem;
+    line-height: 1.25rem;
+    color: var(--text-secondary);
+}
+
+.course-key i {
+    width: 1.1rem;
+    border-top: 2px dashed currentColor;
+}
+
+.course-free {
+    position: absolute;
+    inset: auto 0 calc(var(--free) * 100%);
+    border-top: 1.5px dashed var(--text-secondary);
+}
+
+.course-marks i,
+.course-back {
+    position: absolute;
+    left: calc(var(--x) * 100% - 4.5px);
+    bottom: calc(var(--y) * 100% - 4.5px);
+    width: 9px;
+    height: 9px;
+    box-shadow: 0 0 0 2px var(--card);
+}
+
+.course-marks .kind[data-kind='other'] {
+    background: var(--card);
+}
+
+/* Where the projection comes back under the threshold: the moment the
+   zone is free again. */
+.course-back {
+    --y: var(--free);
+    border: 2px solid var(--text-primary);
+    border-radius: 50%;
+    background: var(--card);
+}
+
+/* Its name hangs over the curve, which has come down to the threshold by
+   then and leaves that corner free. */
+.course-back::before {
+    content: '';
+    position: absolute;
+    left: calc(50% - 0.5px);
+    bottom: 100%;
+    height: calc((1 - var(--free)) * var(--plot) - 1.6rem);
+    border-left: 1px solid var(--text-secondary);
+}
+
+/* Centred over its moment as long as the edge leaves the room. */
+.course-back-name {
+    position: absolute;
+    top: 0;
+    right: max(0px, (1 - var(--x)) * 100% - 1.9rem);
+    font-size: 0.75rem;
+    font-weight: 700;
+    line-height: 1.1rem;
+    white-space: nowrap;
+}
+
+.course-cursor > i {
+    position: absolute;
+    inset: -0.25rem auto 0 calc(var(--x) * 100% - 1px);
+    width: 2px;
+    background: var(--tape-blue-light);
+}
+
+.course-cursor::after {
+    content: '';
+    position: absolute;
+    left: calc(var(--x) * 100% - 5.5px);
+    bottom: calc(var(--y) * 100% - 5.5px);
+    width: 11px;
+    height: 11px;
+    border-radius: 50%;
+    background: var(--tape-blue-light);
+    box-shadow: 0 0 0 2px var(--card);
+}
+
+.course-cursor .ledger-flag {
+    top: -1.45rem;
+}
+
+.course-days {
+    position: relative;
+    height: 1.1rem;
+    font-size: 0.72rem;
+    color: var(--text-muted);
+}
+
+.course-days span {
+    position: absolute;
+    left: calc(var(--x) * 100%);
+    padding-left: 0.3rem;
+    line-height: 1.1rem;
+    white-space: nowrap;
+}
+
+.course-days span::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    bottom: 100%;
+    height: var(--plot);
+    border-left: 1px solid var(--hairline);
+}
+
+.advice {
+    margin-top: 0.8rem;
+}
+
+.advice span {
+    display: block;
+    font-size: 0.75rem;
+    color: var(--text-secondary);
+}
+
+.advice b {
+    display: block;
+    font-family: "Hybrid Display", "Arial Narrow", sans-serif;
+    font-size: 1.25rem;
+    font-weight: 600;
+    line-height: 1.3;
+}
+
+.facts {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.75rem 1rem;
+    margin-top: 0.8rem;
+    padding-top: 0.75rem;
+    border-top: 1px solid var(--hairline);
+}
+
+/* Without a curve above them there is nothing to set them off from. */
+.bm-panel .insight > .facts {
+    padding-top: 0;
+    border-top: 0;
+}
+
+@container insight (min-width: 28rem) {
+    .facts:has(> :nth-child(3):last-child) {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+}
+
+.facts dt {
+    font-size: 0.75rem;
+    color: var(--text-secondary);
+}
+
+.facts dt + dd {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-top: 0.05rem;
+    font-size: 1.05rem;
+    font-weight: 700;
+}
+
+.facts dd + dd {
+    min-height: 1.2rem;
+    font-size: 0.8rem;
+    color: var(--text-secondary);
+}
+
+.facts small {
+    font-size: 0.8rem;
+    font-weight: 400;
+    color: var(--text-secondary);
+}
+
+.facts .bullet {
+    flex: 1;
+    max-width: 5rem;
+}
+
+@container insight (min-width: 28rem) and (max-width: 39.99rem) {
+    .reasons > .facts {
+        grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(0, 1.2fr) minmax(0, 1fr);
+    }
+}
+
+@container insight (min-width: 40rem) {
+    .reasons {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+        gap: 1.75rem;
+        margin-top: 0.8rem;
+        padding-top: 0.75rem;
+        border-top: 1px solid var(--hairline);
+    }
+
+    .reasons > :is(.facts, .sources) {
+        margin: 0;
+        padding: 0;
+        border: 0;
+    }
+}
+
+.sources {
+    margin-top: 0.8rem;
+    padding-top: 0.75rem;
+    border-top: 1px solid var(--hairline);
+}
+
+:is(.sources, .hr-zones) h3 {
+    font-family: inherit;
+    font-size: 0.75rem;
+    font-weight: 400;
+    color: var(--text-secondary);
+}
+
+.sources ol {
+    display: grid;
+    grid-template-columns: 0.7rem minmax(0, 1fr) auto 4.5rem auto;
+    column-gap: 0.5rem;
+}
+
+.sources li {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+    align-items: center;
+    min-height: 1.65rem;
+    font-size: 0.86rem;
+}
+
+/* What the athlete called it stands at the end of the name, so a long one
+   takes a second line before it loses that. */
+.sources li span:nth-of-type(1) {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-height: 1.2;
+    overflow-wrap: anywhere;
+}
+
+.sources li span:nth-of-type(2) {
+    font-size: 0.8rem;
+    white-space: nowrap;
+    color: var(--text-secondary);
+}
+
+.sources li span:nth-of-type(3) {
+    order: 1;
+    text-align: right;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.sources li::after {
+    --bar: linear-gradient(var(--text-primary) 0 0);
+    content: '';
+    height: 0.45rem;
+    border-radius: 2px;
+    background: var(--bar) 0 / calc(var(--v) * 100%) 100% no-repeat, color-mix(in oklab, var(--text-primary) 12%, transparent);
+}
+
+/* Spread from a whole activity instead of read off recorded sets. */
+.sources li[data-estimated]::after {
+    --bar: repeating-linear-gradient(-45deg, var(--text-primary) 0 1.5px, transparent 1.5px 3.5px);
+}
+
+.measured {
+    margin-top: 0.15rem;
+    font-size: 0.8rem;
+    color: var(--text-secondary);
+}
+
+.reported {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    margin-top: 0.8rem;
+    font-size: 0.86rem;
+}
+
+.reported span {
+    margin-left: auto;
+    color: var(--text-secondary);
+}
+
+.rows {
+    margin-top: 0.6rem;
+}
+
+.rows > div {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+    padding-block: 0.4rem;
+    border-bottom: 1px solid var(--hairline);
+    font-size: 0.86rem;
+}
+
+.rows dt {
+    flex: none;
+    color: var(--text-secondary);
+}
+
+.rows dd {
+    font-weight: 600;
+    text-align: right;
+}
+
+@container insight (min-width: 40rem) {
+    .rows {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        column-gap: 1.75rem;
+    }
+
+    .rows > :only-child {
+        grid-column: 1 / -1;
+    }
+}
+
+.system {
+    display: grid;
+    gap: 0.5rem;
+    margin-top: 0.9rem;
+}
+
+/* Thirty days of one reading, its highest and its lowest beside it. */
+.trend {
+    position: relative;
+    padding-right: 2.6rem;
+}
+
+.trend figcaption {
+    font-size: 0.75rem;
+    color: var(--text-secondary);
+}
+
+.trend .spark {
+    display: block;
+    width: 100%;
+}
+
+.trend .spark polyline {
+    stroke: var(--text-secondary);
+}
+
+.trend span {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    font-size: 0.75rem;
+    line-height: 1.1rem;
+    color: var(--text-secondary);
+}
+
+.trend span:first-of-type {
+    top: 1.15rem;
+    bottom: auto;
+}
+
+.system-value {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    font-family: "Hybrid Display", "Arial Narrow", sans-serif;
+    font-size: 1.6rem;
+    font-weight: 600;
+    line-height: 1.2;
+}
+
+.hr-zones {
+    margin-top: 0.9rem;
+}
+
+.hr-zones ol {
+    display: flex;
+    gap: 2px;
+    margin-top: 0.3rem;
+}
+
+.hr-zones li {
+    position: relative;
+    flex: var(--span) 1 1.75rem;
+    padding-bottom: 1.35rem;
+    font-size: 0.75rem;
+}
+
+/* Five steps of ink: the ramp belongs to muscle load and to nothing else. */
+.hr-zones b {
+    display: grid;
+    place-items: center;
+    height: 1.5rem;
+    background: color-mix(in oklab, var(--text-primary) calc(var(--z) * 6%), var(--card));
+    font-weight: 700;
+}
+
+.hr-zones li:first-child b {
+    border-radius: 4px 0 0 4px;
+}
+
+.hr-zones li:last-child b {
+    border-radius: 0 4px 4px 0;
+}
+
+/* A figure stands under the border it names. */
+.hr-zones [aria-hidden] {
+    position: absolute;
+    bottom: 0;
+    left: -1px;
+    translate: -50%;
+    color: var(--text-secondary);
+}
+
+.hr-zones li:first-child [aria-hidden] {
+    left: 0;
+    translate: none;
+}
+
+.hr-zones [aria-hidden] + [aria-hidden] {
+    left: auto;
+    right: 0;
+    translate: none;
+}
+
+/* ------------------------------------------------------------------
+   Balance: opposing halves of the body
+   ------------------------------------------------------------------ */
+.card-figure {
+    margin-left: auto;
+    font-size: 0.8rem;
+    color: var(--text-secondary);
+}
+
+.balance {
+    margin-top: 0.4rem;
+}
+
+.balance li {
+    display: grid;
+    grid-template: 'a ratio b' auto 'bar bar bar' auto / minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: baseline;
+    gap: 0.3rem 0.4rem;
+    padding-block: 0.45rem;
+    font-size: 0.86rem;
+}
+
+.balance-side {
+    grid-area: a;
+    display: flex;
+    align-items: baseline;
+    gap: 0.4rem;
+    color: var(--text-secondary);
+}
+
+.balance-bar ~ .balance-side {
+    grid-area: b;
+    justify-self: end;
+}
+
+.balance b {
+    font-size: 0.95rem;
+    font-weight: 700;
+    color: var(--text-primary);
+}
+
+.balance-ratio {
+    grid-area: ratio;
+    font-weight: 700;
+}
+
+.balance-bar {
+    --quiet: color-mix(in oklab, var(--text-primary) 34%, var(--card));
+    grid-area: bar;
+    position: relative;
+    height: 0.75rem;
+}
+
+.balance-bar::before,
+.balance-bar::after {
+    content: '';
+    position: absolute;
+    inset-block: 0;
+}
+
+.balance-bar::before {
+    right: calc(50% + 1px);
+    width: calc(var(--a) * 50% - 1px);
+    border-radius: 3px 0 0 3px;
+    background: linear-gradient(to left, var(--quiet) calc(var(--both) / var(--a) * 100%), var(--text-primary) 0);
+}
+
+.balance-bar::after {
+    left: calc(50% + 1px);
+    width: calc(var(--b) * 50% - 1px);
+    border-radius: 0 3px 3px 0;
+    background: linear-gradient(to right, var(--quiet) calc(var(--both) / var(--b) * 100%), var(--text-primary) 0);
+}
+
+/* The names over their numbers: a hundred sets and more keep clear of the ratio. */
+@container insight (max-width: 18.49rem) {
+    .balance-side {
+        flex-direction: column;
+        gap: 0;
+    }
+
+    .balance-bar ~ .balance-side {
+        flex-direction: column-reverse;
+        align-items: flex-end;
+    }
+
+    .balance-ratio {
+        align-self: end;
+        font-size: 0.95rem;
+    }
+}
+
+.card-key-surplus {
+    width: 14px;
+    height: 8px;
+    border-radius: 2px;
+    background: var(--text-primary);
+}
+
+@container insight (min-width: 40rem) {
+    .balance li {
+        grid-template: 'a bar b ratio' 2.25rem / 8rem minmax(0, 1fr) 8.4rem 3.2rem;
+        align-items: center;
+        padding-block: 0;
+    }
+
+    .balance-side {
+        justify-content: space-between;
+    }
+
+    .balance-bar ~ .balance-side {
+        justify-self: start;
+    }
+
+    .balance-bar ~ .balance-side b {
+        min-width: 2.5rem;
+    }
+
+    .balance-ratio {
+        justify-self: end;
+    }
+
+    /* One centre for all pairs, drawn through. */
+    .balance-bar {
+        background: linear-gradient(var(--baseline) 0 0) center / 1px 100% no-repeat;
+    }
+}
+
+/* ------------------------------------------------------------------
+   Findings: the five body systems
+   ------------------------------------------------------------------ */
+.findings {
+    margin-top: 0.3rem;
+}
+
+.findings li + li {
+    border-top: 1px solid var(--hairline);
+}
+
+.finding-row {
+    display: grid;
+    grid-template: 'name status' auto 'value spark' auto / minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0 0.75rem;
+    width: calc(100% + 1rem);
+    margin-inline: -0.5rem;
+    padding: 0.45rem 0.5rem;
+    border-radius: 10px;
+    text-align: left;
+    cursor: pointer;
+}
+
+.finding-row:hover {
+    background: color-mix(in oklab, var(--text-primary) 6%, transparent);
+}
+
+.finding-row[aria-pressed='true'] {
+    background: color-mix(in oklab, var(--text-primary) 8%, transparent);
+    box-shadow: inset 0 0 0 1.5px var(--text-primary);
+}
+
+.finding-name {
+    grid-area: name;
+    font-size: 0.86rem;
+    font-weight: 600;
+}
+
+.finding-value {
+    grid-area: value;
+    font-size: 0.86rem;
+    color: var(--text-secondary);
+}
+
+.finding-spark {
+    grid-area: spark;
+    justify-self: end;
+    line-height: 0;
+}
+
+/* The component keeps room for a ring to the right of its dot. */
+.finding-spark .spark {
+    margin-right: -4.25px;
+}
+
+/* A month in 80 px: a finer pen, and no ring around the dot, which would
+   eat the last days and leave a hook where the line arrives. */
+.finding-spark .spark polyline {
+    stroke-width: 1.5;
+}
+
+.finding-spark .spark circle {
+    r: 2.75px;
+    stroke: none;
+}
+
+.finding-row .pill {
+    grid-area: status;
+    justify-self: end;
+}
+
+/* Nothing to do is not a message: only a deviation gets the pill. */
+.finding-row .pill[data-status='good'] {
+    padding-right: 0;
+    letter-spacing: 0;
+    text-transform: none;
+}
+
+.finding-row[data-status='none'] > span {
+    color: var(--text-secondary);
+}
+
+@container insight (min-width: 40rem) {
+    .finding-row {
+        grid-template: 'name value spark status' auto / minmax(0, 1fr) 11rem auto 7.5rem;
+        min-height: 2.75rem;
+        padding-block: 0;
+    }
+}
+
+:is(.moment, .zone-names button, .outlook-row, .standout button, .finding-row, .bm-ways button):focus-visible {
+    outline: 2px solid var(--series-1);
+    outline-offset: 1px;
+}

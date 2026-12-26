@@ -1,0 +1,1348 @@
+/* ------------------------------------------------------------------
+   Load area: the training-load tab, its charts and their figures.
+
+   The server draws every curve on a field of 100 by 100 that stretches to
+   the box it gets (App\View\Dashboard\Plot). Whatever has to keep its own
+   size on that field, a dot, a name, a level, is an element laid over it:
+   --x runs from 0 at the left to 1, --y from 0 at the floor to 1.
+
+   The colours keep the jobs they have on the body tab: the ramp is load,
+   the blue tape is the day being looked at, plain ink is everything that
+   is printed, coral asks for caution.
+   ------------------------------------------------------------------ */
+.load {
+    /* Where the ramp may start for a mark on a card: the steps below reach
+       less than 3:1 against it. */
+    --load-floor: var(--load-3);
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 0.75rem;
+}
+
+@media (prefers-color-scheme: light) {
+    .load {
+        --load-floor: var(--load-5);
+    }
+}
+
+.load > .card {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-direction: column;
+}
+
+.load .card-figure {
+    white-space: nowrap;
+    text-align: right;
+}
+
+/* Room for the longest text it will hold, or the heading beside it breaks
+   anew when a shorter one takes its place. */
+.card-figure[data-widest]::after {
+    content: attr(data-widest);
+    display: block;
+    height: 0;
+    visibility: hidden;
+}
+
+/* The way back to today exists once the cards speak about another day. */
+.load:not([data-away]) .moment {
+    visibility: hidden;
+}
+
+@media (min-width: 48rem) {
+    .load > :is([data-card='calendar'], [data-card='hrv'], [data-card='weeks'], [data-card='strength']),
+    .load:has(> [data-card='strength'][hidden]) > [data-card='effect'] {
+        grid-column: span 3;
+    }
+}
+
+@media (min-width: 64rem) {
+    .load {
+        gap: 1rem;
+    }
+}
+
+@media (min-width: 75rem) {
+    .load:not(:has(> [data-card='strength'][hidden])) > :is([data-card='weeks'], [data-card='strength'], [data-card='effect']) {
+        grid-column: span 2;
+    }
+}
+
+[data-range-busy] .load {
+    opacity: 0.45;
+    pointer-events: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .load {
+        transition: opacity 180ms ease;
+    }
+}
+
+/* ------------------------------------------------------------ a field */
+/* The figures of a scale have a column of their own, so no curve runs
+   through one. It is as wide in every card, which keeps a day on the same
+   place in all of them on a phone. */
+.tracks {
+    --scale: 1.6rem;
+    position: relative;
+    margin: 0.7rem 0 0 var(--scale);
+    /* Room for the flag of the playhead above and for the axis below. */
+    padding-block: 1.45rem 1.15rem;
+    touch-action: pan-y;
+    user-select: none;
+}
+
+/* Blue already rings the day being looked at, so the keyboard gets ink. */
+:is(.tracks, .cal td, .load > .card):focus-visible {
+    outline: 2px solid var(--text-primary);
+    outline-offset: 2px;
+}
+
+.cal td:focus-visible {
+    outline-offset: 0;
+}
+
+.plot-axis {
+    position: absolute;
+    inset: 1.45rem 0 0;
+    font-size: 0.72rem;
+    line-height: 1.15rem;
+    color: var(--text-muted);
+}
+
+.plot-axis > span {
+    position: absolute;
+    inset-block: 0;
+    left: calc(var(--x) * 100%);
+    display: flex;
+    align-items: end;
+    padding-left: 0.3rem;
+    border-left: 1px solid var(--gridline);
+    white-space: nowrap;
+}
+
+@container insight (max-width: 26rem) {
+    :is(.plot-axis > span, .week-month)[data-minor] {
+        color: transparent;
+    }
+}
+
+.plot {
+    position: relative;
+    height: var(--plot);
+}
+
+/* Only a field that starts at zero has a floor to stand on. */
+:is(.lead-plot, .load-plot) {
+    border-bottom: 1px solid var(--baseline);
+}
+
+.plot svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+}
+
+.plot path {
+    vector-effect: non-scaling-stroke;
+}
+
+.line {
+    fill: none;
+    stroke: var(--text-primary);
+    stroke-width: 2;
+    stroke-linejoin: round;
+    stroke-linecap: round;
+}
+
+.line-strong {
+    stroke-width: 3;
+}
+
+/* The line of a year has less than a pixel a day on a phone. */
+.line-quiet {
+    stroke-width: clamp(1.1px, calc(100cqw / var(--days, 1) * 0.6), 1.75px);
+}
+
+.line-ahead {
+    stroke-width: 2;
+    stroke-dasharray: 4 5;
+    stroke-linecap: butt;
+}
+
+.plot-name {
+    position: absolute;
+    bottom: calc(100% + 0.2rem);
+    left: 0;
+    font-size: 0.72rem;
+    line-height: 1.1rem;
+    color: var(--text-muted);
+}
+
+.level {
+    position: absolute;
+    inset: auto 0 calc(var(--y) * 100%);
+    border-top: 1px solid var(--gridline);
+}
+
+.level > span,
+.corridor > span {
+    position: absolute;
+    top: -0.55rem;
+    right: calc(100% + 0.35rem);
+    font-size: 0.72rem;
+    line-height: 1.1rem;
+    color: var(--text-muted);
+}
+
+.level-zero {
+    border-color: var(--baseline);
+}
+
+.plot-dot {
+    position: absolute;
+    z-index: 3;
+    left: calc(var(--x) * 100% - 5.5px);
+    bottom: calc(var(--y) * 100% - 5.5px);
+    width: 11px;
+    height: 11px;
+    border-radius: 50%;
+    background: var(--tape-blue-light);
+    box-shadow: 0 0 0 2px var(--card);
+}
+
+.plot-dot-small {
+    left: calc(var(--x) * 100% - 4px);
+    bottom: calc(var(--y) * 100% - 4px);
+    width: 8px;
+    height: 8px;
+}
+
+.playhead {
+    position: absolute;
+    z-index: 1;
+    inset: 0 0 1.15rem;
+    pointer-events: none;
+}
+
+.playhead > i {
+    position: absolute;
+    inset: 1.2rem auto 0 calc(var(--x) * 100% - 1px);
+    width: 2px;
+    background: var(--tape-blue-light);
+}
+
+/* A window opens like a tape being pulled: the playhead runs to today and
+   leaves the curves behind it. */
+@media (prefers-reduced-motion: no-preference) {
+    .tracks > .plot > svg {
+        animation: tape-out 700ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .playhead {
+        animation: tape-pull 700ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .tracks :is(.plot-dot, .line-name, .load-kinds) {
+        animation: tape-mark 260ms 440ms ease-out backwards;
+    }
+
+    .line-name {
+        transition: opacity 140ms ease-out;
+    }
+
+    @keyframes tape-out {
+        from {
+            clip-path: inset(-1rem 100% -1rem -1rem);
+        }
+
+        to {
+            clip-path: inset(-1rem -1rem -1rem -1rem);
+        }
+    }
+
+    @keyframes tape-pull {
+        from {
+            transform: translateX(calc(var(--x) * -100%));
+        }
+    }
+
+    @keyframes tape-mark {
+        from {
+            opacity: 0;
+        }
+    }
+}
+
+.blank {
+    display: grid;
+    place-items: center;
+    min-height: 6rem;
+    margin-top: 0.7rem;
+    border-block: 1px solid var(--hairline);
+    font-size: 0.86rem;
+    text-align: center;
+    color: var(--text-secondary);
+}
+
+/* A label carries the mark its figure is drawn with, so that hardly a chart
+   needs a legend beside it. */
+.sample {
+    flex: none;
+    width: 1rem;
+    border-top: 2px solid var(--text-primary);
+}
+
+.sample[data-mark='fitness'] {
+    border-top: 3px solid var(--load-7);
+}
+
+.sample[data-mark='ahead'] {
+    border-top: 2px dashed var(--load-6);
+}
+
+.sample[data-mark='band'] {
+    height: 0.7rem;
+    border-block: 1px solid var(--baseline);
+    background: color-mix(in oklab, var(--text-primary) 11%, transparent);
+}
+
+.sample[data-mark='night'] {
+    width: 5px;
+    height: 5px;
+    border: 0;
+    border-radius: 50%;
+    background: var(--text-muted);
+}
+
+.sample:is([data-mark='below'], [data-mark='above']) {
+    width: 9px;
+    height: 9px;
+    border: 2px solid var(--series-2);
+    border-radius: 50%;
+    background: var(--series-2);
+}
+
+.sample[data-mark='above'] {
+    border-color: var(--text-primary);
+    background: none;
+}
+
+.sample:is([data-mark='vigorous'], [data-mark='moderate']) {
+    width: 9px;
+    height: 9px;
+    border: 0;
+    border-radius: 2px;
+    background: var(--text-primary);
+}
+
+.sample[data-mark='moderate'] {
+    background: var(--text-muted);
+}
+
+:is(.readout, .facts) dt:has(.sample) {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+}
+
+/* The figures of the day, above the curves they are read from. */
+.readouts {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.55rem 1rem;
+    margin-top: 0.6rem;
+}
+
+.readouts:has(> :nth-child(3):last-child) {
+    grid-template-columns: repeat(3, auto);
+    justify-content: space-between;
+    align-items: end;
+}
+
+.readout dt {
+    font-size: 0.75rem;
+    color: var(--text-secondary);
+}
+
+.readout dt + dd {
+    font-family: 'Hybrid Display', 'Arial Narrow', sans-serif;
+    font-size: 1.9rem;
+    font-weight: 600;
+    line-height: 1.2;
+}
+
+.readout dt + dd small {
+    font-family: 'Hybrid Text', 'Avenir Next', sans-serif;
+    font-size: 0.8rem;
+    font-weight: 400;
+    color: var(--text-secondary);
+}
+
+.readout dd + dd {
+    min-height: 1.15rem;
+    font-size: 0.75rem;
+    line-height: 1.15rem;
+    color: var(--text-secondary);
+}
+
+/* What was done on the day. A finger runs over many of them, so the line has
+   one height and one width, whatever a session is called. */
+.readout > [data-at='kinds'] {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: 0.7rem;
+    height: 2.3rem;
+    overflow: hidden;
+}
+
+[data-at='kinds'] > span {
+    display: flex;
+    align-items: baseline;
+    gap: 0.35rem;
+    min-width: 0;
+}
+
+[data-at='kinds'] > span > span {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+}
+
+[data-at='kinds'] > :not(:only-child) > span {
+    -webkit-line-clamp: 1;
+}
+
+@container insight (min-width: 56rem) {
+    .readout > [data-at='kinds'] {
+        flex-wrap: nowrap;
+        height: 1.15rem;
+    }
+
+    [data-at='kinds'] > span > span {
+        -webkit-line-clamp: 1;
+    }
+}
+
+/* ----------------------------------------------------------- the ratio */
+.plate {
+    --inset: calc(0.95rem + 1px);
+    --plot: 8.5rem;
+    overflow: clip;
+}
+
+@media (max-width: 560px) {
+    .plate {
+        --inset: calc(0.8rem + 1px);
+    }
+}
+
+.plate-answer {
+    display: flex;
+    align-items: center;
+    gap: 0.9rem;
+    margin-top: 0.6rem;
+}
+
+/* The tape binds the figure to its word: it comes in from the edge of the
+   card, carries the one and is torn towards the other. */
+.plate-figure {
+    position: relative;
+    isolation: isolate;
+    margin-left: calc(-1 * var(--inset));
+    padding: 0.35rem 2.1rem 0.55rem var(--inset);
+    font-family: 'Hybrid Display', 'Arial Narrow', sans-serif;
+    font-size: 3.6rem;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    line-height: 1;
+    color: var(--on-tape);
+}
+
+.plate-figure::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    background: url('../images/kinetic/blue-tape.webp') center / auto 160% var(--tape-blue);
+    clip-path: polygon(0 0, 100% 0, calc(100% - 1.2rem) 100%, 0 100%);
+    opacity: var(--tape-veil);
+}
+
+.plate-word {
+    font-family: 'Hybrid Display', 'Arial Narrow', sans-serif;
+    font-size: 1.9rem;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    line-height: 1.1;
+}
+
+.plate-answer[data-status='warning'] .plate-word {
+    color: var(--status-warning-ink);
+}
+
+.plate-answer[data-status='critical'] .plate-word {
+    color: var(--status-serious-ink);
+}
+
+.corridor {
+    position: absolute;
+    inset: calc(var(--from) * 1%) 0 calc(100% - var(--to) * 1%);
+    border-block: 1px solid var(--baseline);
+    background: color-mix(in oklab, var(--text-primary) 8%, transparent);
+}
+
+.corridor > span + span {
+    inset-block: auto -0.55rem;
+}
+
+.ink-over {
+    stop-color: var(--series-2);
+}
+
+.ink-inside {
+    stop-color: var(--text-primary);
+}
+
+.ink-under {
+    stop-color: var(--text-muted);
+}
+
+.plate-plot .line {
+    stroke-width: 2.5;
+}
+
+@container insight (min-width: 40rem) {
+    .plate-facts {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+}
+
+@container insight (min-width: 60rem) {
+    .plate-facts {
+        grid-template-columns: repeat(6, auto);
+        justify-content: space-between;
+    }
+}
+
+@media (min-width: 64rem) {
+    .load > .plate {
+        --plot: 10.5rem;
+        display: grid;
+        grid-template: 'head course' auto 'answer course' 1fr 'facts facts' auto / minmax(0, 0.62fr) minmax(0, 1fr);
+        column-gap: 2.5rem;
+    }
+
+    .plate > .plate-answer {
+        align-self: center;
+        margin-top: 0;
+    }
+
+    .plate > .tracks {
+        grid-area: course;
+        margin-top: 0;
+    }
+
+    .plate > .plate-facts {
+        grid-area: facts;
+    }
+
+    .plate-figure {
+        padding-right: 2.8rem;
+        font-size: 5.4rem;
+    }
+
+    .plate-word {
+        font-size: 2.4rem;
+    }
+}
+
+/* --------------------------------------------- fitness, fatigue, form */
+.lead {
+    --gutter: 0rem;
+}
+
+.lead-plot {
+    --plot: 10.5rem;
+}
+
+.form-plot {
+    --plot: 3.25rem;
+    margin-top: 1.35rem;
+    border-bottom: 0;
+}
+
+.load-plot {
+    --plot: 2.75rem;
+    margin-top: 1.35rem;
+}
+
+/* The shape of a session stands on its bar, so the name of the strip moves
+   up. A quarter on a phone leaves the shapes no room. */
+.load-plot:has(.load-kinds:not([data-tight])) {
+    margin-top: 2rem;
+}
+
+.load-plot:has(.load-kinds:not([data-tight])) > .plot-name {
+    bottom: calc(100% + 0.8rem);
+}
+
+.lead .tracks {
+    margin-right: var(--gutter);
+}
+
+@container insight (min-width: 32rem) {
+    .readouts,
+    .readouts:has(> :nth-child(3):last-child) {
+        justify-content: start;
+        grid-auto-flow: column;
+        grid-template-columns: none;
+        column-gap: 3rem;
+    }
+
+    /* The last takes what the others leave, so that a long name of a session
+       cannot push them. */
+    .lead .readouts {
+        grid-auto-flow: row;
+        grid-template-columns: repeat(3, auto) minmax(11rem, 1fr);
+        column-gap: 1.5rem;
+    }
+}
+
+@container insight (min-width: 40rem) {
+    .lead .readouts {
+        column-gap: 3rem;
+    }
+
+    .lead-plot {
+        --plot: 15rem;
+    }
+
+    .form-plot {
+        --plot: 4.5rem;
+    }
+
+    .load-plot,
+    .load-plot:has(.load-kinds) {
+        --plot: 3.25rem;
+        margin-top: 2rem;
+    }
+
+    .load-plot > .plot-name {
+        bottom: calc(100% + 0.8rem);
+    }
+
+    .lead .tracks {
+        --gutter: 5rem;
+    }
+}
+
+.rise {
+    fill-opacity: 0.2;
+}
+
+.rise-high {
+    stop-color: var(--load-9);
+}
+
+.rise-mid {
+    stop-color: var(--load-6);
+}
+
+.rise-low {
+    stop-color: var(--load-floor);
+}
+
+/* On a narrow field a name stands clear of both lines, over the higher one
+   or under the lower one. Where there is room it stands at their ends. */
+.line-name {
+    position: absolute;
+    right: calc(50% / var(--days) + 0.6rem);
+    font-size: 0.8rem;
+    font-weight: 700;
+    line-height: 1.1rem;
+    color: var(--text-primary);
+}
+
+.line-name[data-side='above'] {
+    bottom: calc(100% - var(--clear) * 1% + 0.3rem);
+}
+
+.line-name[data-side='below'] {
+    top: calc(var(--clear) * 1% + 0.3rem);
+}
+
+@container insight (min-width: 40rem) {
+    .line-name[data-side] {
+        inset: calc(var(--end) * 1% - 0.55rem) auto auto calc(100% + 0.7rem);
+    }
+}
+
+/* On a phone the names lie where the playhead passes. While it is on its
+   way the figures above name the lines alone. */
+@container insight (width < 40rem) {
+    .load[data-away] .line-name {
+        opacity: 0;
+    }
+}
+
+/* Fresh and tired lie on two sides of the zero line; the denser one is the
+   one that weighs. */
+.form-fresh {
+    fill: color-mix(in oklab, var(--text-primary) 26%, transparent);
+}
+
+.form-tired {
+    fill: color-mix(in oklab, var(--text-primary) 58%, transparent);
+}
+
+.load-bars {
+    fill: none;
+    stroke: var(--text-primary);
+    stroke-width: clamp(1px, calc((100cqw - var(--scale) - var(--gutter)) / var(--days) * 0.62), 20px);
+}
+
+.load-kinds > .kind {
+    position: absolute;
+    z-index: 2;
+    left: calc(var(--x) * 100% - 3.5px);
+    bottom: calc(var(--y) * 100% + 5px + var(--row) * 10px);
+}
+
+/* The marks of a quarter need a wide plot. Their key goes with them, and its
+   line as well where nothing else is on it. */
+@container insight (max-width: 39.99rem) {
+    .lead [data-tight],
+    .lead .card-key:not(:has(> :not([data-tight]))) {
+        display: none;
+    }
+}
+
+/* ------------------------------------------------------- the calendar */
+.day-list {
+    margin-top: 0.55rem;
+    font-size: 0.8rem;
+}
+
+.day-list > p {
+    font-weight: 700;
+    line-height: 1.35rem;
+}
+
+/* As many rows as the fullest day has sessions, so nothing below moves. */
+.day-list > ul {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) repeat(3, auto);
+    align-content: start;
+    column-gap: 0.75rem;
+    min-height: calc(var(--rows) * 1.35rem);
+    line-height: 1.35rem;
+    color: var(--text-secondary);
+}
+
+.day-list li {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+    align-items: center;
+    white-space: nowrap;
+}
+
+.day-list li > :nth-child(n + 3) {
+    text-align: right;
+}
+
+.day-list li > span:first-child {
+    grid-column: 1 / -1;
+}
+
+.day-list .kind + span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* Where a name runs long the pulse gives way to it, on the smallest phones
+   always. */
+@container insight (max-width: 27.99rem) {
+    .day-list[data-long] > ul {
+        grid-template-columns: auto minmax(0, 1fr) auto auto;
+    }
+
+    .day-list[data-long] li > :nth-child(5) {
+        display: none;
+    }
+}
+
+@container insight (max-width: 20.49rem) {
+    .day-list > ul {
+        grid-template-columns: auto minmax(0, 1fr) auto auto;
+    }
+
+    .day-list li > :nth-child(5) {
+        display: none;
+    }
+}
+
+.day-list :is(b, .kind + span) {
+    color: var(--text-primary);
+}
+
+.cal {
+    --cell: 1.8rem;
+    --swell: 12px;
+    --pip: 4px;
+    width: 100%;
+    margin-top: 0.4rem;
+    table-layout: fixed;
+    border-spacing: 0;
+    touch-action: pan-y;
+    user-select: none;
+}
+
+.cal tr > :first-child {
+    width: 1.1rem;
+    text-align: left;
+}
+
+.cal th {
+    font-size: 0.72rem;
+    font-weight: 600;
+    color: var(--text-muted);
+}
+
+.cal thead th {
+    height: 1.25rem;
+    padding: 0;
+    text-align: left;
+    white-space: nowrap;
+}
+
+.cal tbody td {
+    height: var(--cell);
+    padding: 0;
+    border-radius: 7px;
+    text-align: center;
+    /* Nothing but marks in here: the blanks between them are none. */
+    font-size: 0;
+}
+
+.cal td[data-ago] {
+    cursor: pointer;
+}
+
+.cal td[data-ago]:hover {
+    background: color-mix(in oklab, var(--text-primary) 7%, transparent);
+}
+
+.cal td[aria-current] {
+    box-shadow: inset 0 0 0 1px var(--text-muted);
+}
+
+.cal tbody td[data-lit] {
+    box-shadow: inset 0 0 0 2px var(--tape-blue-light);
+}
+
+/* Area and colour are the same reading, so a heavy day carries twice. */
+.cal .kind,
+.card-key-size .kind {
+    --ink: color-mix(in oklab, var(--load-9) calc(var(--v) * 100%), var(--load-floor));
+    /* In whole pixels, or a circle comes out a little square. */
+    --size: round(6px + sqrt(var(--v)) * var(--swell, 12px), 1px);
+    width: var(--size);
+    height: var(--size);
+    border-color: var(--ink);
+    vertical-align: middle;
+}
+
+.cal .kind:not([data-kind='other']),
+.card-key-size .kind {
+    background: var(--ink);
+}
+
+/* Sessions of one day share its cell like the pips of a die: none of them
+   takes up room, each is moved out of the middle. */
+.cal .kind:not(:only-child) {
+    margin-inline: calc(var(--size) / -2);
+    translate: calc(var(--column) * var(--pip)) calc(var(--row) * var(--pip));
+    box-shadow: 0 0 0 1.5px var(--card);
+}
+
+.cal .kind:first-child {
+    --column: -1.2;
+    --row: -1.2;
+}
+
+.cal .kind:last-child {
+    --column: 1.2;
+    --row: 1.2;
+}
+
+/* Three stand closer than two, the last below the others. */
+.cal .kind:nth-last-child(3) {
+    --column: -1.4;
+}
+
+.cal .kind:nth-child(2):not(:last-child) {
+    --column: 1.4;
+    --row: -1.2;
+}
+
+.cal .kind:nth-child(3) {
+    --column: 0;
+    --row: 1.4;
+}
+
+.rest {
+    display: inline-block;
+    width: 3px;
+    height: 3px;
+    border-radius: 50%;
+    background: var(--text-muted);
+    vertical-align: middle;
+}
+
+.cal td[data-outside] > i {
+    opacity: 0.4;
+}
+
+.cal tfoot td,
+.cal tfoot th {
+    padding-top: 0.5rem;
+    vertical-align: bottom;
+}
+
+.cal tfoot td {
+    font-family: 'Hybrid Display', 'Arial Narrow', sans-serif;
+    font-size: 0.78rem;
+    line-height: 1.2;
+    text-align: center;
+    color: var(--text-secondary);
+}
+
+.cal tfoot td[data-lit] {
+    color: var(--text-primary);
+}
+
+/* Four figures have to leave the next week a gap. */
+@container insight (max-width: 27.99rem) {
+    .cal[data-heavy] tfoot td {
+        font-size: 0.72rem;
+    }
+}
+
+.cal tfoot i {
+    display: block;
+    width: 62%;
+    max-width: 24px;
+    height: max(2px, calc(var(--v) * 1.9rem));
+    margin: 0 auto 0.2rem;
+    border-radius: 3px 3px 0 0;
+    background: color-mix(in oklab, var(--load-9) calc(var(--v) * 100%), var(--load-floor));
+}
+
+/* Not over yet: the outline of a sum, not the sum. */
+.cal tfoot [data-running] i,
+.week[data-running] > .week-load,
+.week[data-running] > .week-minutes > i {
+    --ink: var(--load-6);
+    border: 1.5px solid var(--ink);
+    border-bottom: 0;
+    background: color-mix(in oklab, var(--ink) 25%, transparent);
+}
+
+.card-key-size {
+    margin-left: auto;
+}
+
+@container insight (max-width: 18.5rem) {
+    /* A finger needs 24 px a day; the oldest three weeks give them up. */
+    .cal tr > :nth-child(-n + 4):not(:first-child) {
+        display: none;
+    }
+}
+
+@media (min-width: 48rem) {
+    .cal,
+    .card-key {
+        --cell: 2.25rem;
+        --swell: 16px;
+        --pip: 6px;
+    }
+}
+
+[data-card='calendar'] > .card-key {
+    margin-top: auto;
+    padding-top: 0.6rem;
+}
+
+/* -------------------------------------------- HRV and resting pulse */
+[data-card='hrv'] > .tracks {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+}
+
+.hrv-plot {
+    --plot: 9rem;
+    flex: 1 0 var(--plot);
+    /* Marks shrink with the room a night has. */
+    --mark: clamp(5px, calc(100cqw / var(--days) * 1.9), 9px);
+}
+
+.pulse-plot {
+    --plot: 3rem;
+    margin-top: 1.35rem;
+}
+
+.band {
+    fill: color-mix(in oklab, var(--text-primary) 11%, transparent);
+}
+
+.night,
+.night-above,
+.night-above-core,
+.night-below {
+    fill: none;
+    stroke: var(--text-muted);
+    stroke-width: clamp(2px, calc(100cqw / var(--days)), 4px);
+    stroke-linecap: round;
+}
+
+.night-above {
+    stroke: var(--text-primary);
+    stroke-width: var(--mark);
+}
+
+.night-above-core {
+    stroke: var(--card);
+    stroke-width: calc(var(--mark) * 0.5);
+}
+
+.night-below {
+    stroke: var(--series-2);
+    stroke-width: var(--mark);
+}
+
+/* ------------------------------------------- strength and intensity */
+.weeks {
+    --scale: 2.1rem;
+    position: relative;
+    flex: 1;
+    display: grid;
+    grid-template-columns: repeat(var(--weeks), minmax(0, 1fr));
+    grid-template-rows: auto minmax(5rem, 1fr) auto minmax(5rem, 1fr) 1.2rem;
+    margin: 0.6rem 0 0 var(--scale);
+    touch-action: pan-y;
+    user-select: none;
+}
+
+.weeks-name {
+    grid-area: 1 / 1 / 2 / -1;
+    display: flex;
+    align-items: baseline;
+    gap: 0.4rem;
+    margin-left: calc(-1 * var(--scale));
+    padding-bottom: 0.4rem;
+    font-size: 0.8rem;
+    color: var(--text-secondary);
+}
+
+.weeks-name ~ .weeks-name {
+    grid-row: 3;
+    padding-top: 0.8rem;
+}
+
+.weeks-name small {
+    font-size: inherit;
+}
+
+.weeks-name b {
+    margin-left: auto;
+    font-family: 'Hybrid Display', 'Arial Narrow', sans-serif;
+    font-size: 1.35rem;
+    font-weight: 600;
+    line-height: 1.2;
+    color: var(--text-primary);
+}
+
+.weeks-level {
+    grid-area: 2 / 1 / 3 / -1;
+    position: relative;
+    border-block: 1px solid var(--gridline);
+    border-bottom-color: var(--baseline);
+}
+
+.weeks-level > span {
+    position: absolute;
+    top: -0.55rem;
+    right: calc(100% + 0.35rem);
+    font-size: 0.72rem;
+    line-height: 1.1rem;
+    color: var(--text-muted);
+}
+
+.weeks-name ~ .weeks-name ~ .weeks-level {
+    grid-row: 4;
+}
+
+.weeks-corridor {
+    position: absolute;
+    grid-area: 4 / 1 / 5 / -1;
+    inset: calc(100% - var(--to) * 100%) 0 calc(var(--from) * 100%);
+    border-block: 1px solid var(--baseline);
+    background: color-mix(in oklab, var(--text-primary) 11%, transparent);
+}
+
+.week {
+    display: grid;
+    grid-row: 1 / -1;
+    /* A week is as wide as the next one, whether it carries a name or not. */
+    grid-template: subgrid / minmax(0, 1fr);
+    justify-items: center;
+}
+
+.week-load,
+.week-minutes {
+    grid-area: 2 / 1;
+    align-self: end;
+    width: min(24px, 68%);
+    height: calc(var(--v) * 100%);
+    border-radius: 4px 4px 0 0;
+}
+
+.week-load {
+    background: color-mix(in oklab, var(--load-9) calc(var(--v) * 100%), var(--load-floor));
+}
+
+.week-minutes {
+    grid-row: 4;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.week-minutes > i {
+    flex: var(--v) 1 0;
+    border-radius: 4px 4px 0 0;
+    background: var(--text-primary);
+}
+
+.week-minutes > i + i {
+    border-radius: 0;
+    background: var(--text-muted);
+}
+
+.week[data-running] > .week-minutes > i {
+    --ink: var(--text-primary);
+}
+
+.week[data-running] > .week-minutes > i + i {
+    --ink: var(--text-muted);
+}
+
+/* The chosen week, ringed like the chosen day of the calendar: its place and not
+   its bar, so that a week of nothing yet is marked as well. */
+.week[data-lit]::before,
+.week[data-lit]::after {
+    content: '';
+    grid-area: 2 / 1;
+    width: calc(min(24px, 68%) + 6px);
+    margin-block: -3px;
+    border: 2px solid var(--tape-blue-light);
+    border-radius: 6px;
+}
+
+.week[data-lit]::after {
+    grid-row: 4;
+}
+
+.week-month {
+    grid-row: 5;
+    justify-self: start;
+    font-size: 0.72rem;
+    line-height: 1.2rem;
+    color: var(--text-muted);
+}
+
+/* ---------------------------------------------- strength progression */
+.lifts {
+    display: grid;
+    gap: 0.9rem;
+    margin-top: 0.6rem;
+}
+
+.lift {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: baseline;
+}
+
+.lift h3 {
+    font-size: 0.86rem;
+    font-weight: 600;
+}
+
+.lift-now {
+    white-space: nowrap;
+}
+
+.lift-now b {
+    font-family: 'Hybrid Display', 'Arial Narrow', sans-serif;
+    font-size: 1.35rem;
+    font-weight: 600;
+    line-height: 1.2;
+}
+
+.lift-now small {
+    font-size: 0.8rem;
+    color: var(--text-secondary);
+}
+
+.lift-plot {
+    --plot: 3rem;
+    grid-column: 1 / -1;
+    margin-top: 0.3rem;
+    touch-action: pan-y;
+}
+
+.lift-plot .level {
+    border-top: 1px dashed var(--text-muted);
+}
+
+.best {
+    width: 11px;
+    height: 11px;
+    border: 2.5px solid var(--text-primary);
+    border-radius: 50%;
+    background: var(--card);
+}
+
+.lift-plot .best {
+    position: absolute;
+    left: calc(var(--x) * 100% - 7px);
+    bottom: calc(var(--y) * 100% - 7px);
+    width: 14px;
+    height: 14px;
+    border: 0;
+    box-shadow: 0 0 0 1px var(--card);
+}
+
+/* The ring itself lies above the dot: a week that is the best one reads as
+   a filled ring, not as a dot with something behind it. */
+.lift-plot .best::after {
+    content: '';
+    position: absolute;
+    z-index: 3;
+    inset: 0;
+    border: 2px solid var(--text-primary);
+    border-radius: 50%;
+}
+
+.lift-best {
+    grid-column: 1 / -1;
+    margin-top: 0.3rem;
+    font-size: 0.8rem;
+    color: var(--text-secondary);
+}
+
+.lift-best .best {
+    display: inline-block;
+    margin-right: 0.4rem;
+    vertical-align: -1px;
+}
+
+.lift-best b {
+    color: var(--text-primary);
+}
+
+/* ------------------------------------------------------ training effect */
+.effect {
+    width: 100%;
+    margin-top: 0.5rem;
+    table-layout: fixed;
+    border-spacing: 0;
+    font-size: 0.8rem;
+}
+
+.effect tr > :first-child {
+    width: 8.2rem;
+    text-align: left;
+}
+
+.effect :is(th, td) {
+    padding: 0.35rem 0.5rem 0.35rem 0;
+    border-bottom: 1px solid var(--hairline);
+    vertical-align: top;
+}
+
+.effect thead th {
+    padding-block: 0.2rem;
+    font-size: 0.75rem;
+    font-weight: 600;
+    text-align: left;
+    color: var(--text-secondary);
+}
+
+.effect tbody th {
+    font-weight: 400;
+    line-height: 1.2;
+    color: var(--text-secondary);
+}
+
+.effect b {
+    font-weight: 700;
+    color: var(--text-primary);
+}
+
+.effect td > b {
+    float: left;
+    min-width: 1.5rem;
+    padding-right: 0.3rem;
+}
+
+.effect td > span {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--gap);
+    padding-top: 0.3rem;
+}
+
+.effect .kind {
+    width: var(--mark);
+    height: var(--mark);
+}
+
+/* Two figures per session, one fewer than under the calendar. */
+.effect ~ .day-list > ul {
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+}
+
+@container insight (max-width: 18.5rem) {
+    .effect tr > :first-child {
+        width: 6.2rem;
+    }
+
+    .effect :is(th, td) {
+        padding-right: 0.25rem;
+    }
+
+    .effect td > b {
+        min-width: 1.3rem;
+    }
+}
+
+.effect .kind:not([data-kind='other']) {
+    background: var(--text-secondary);
+}
+
+.effect .kind[data-lit] {
+    background: var(--tape-blue-light);
+    outline: 1.5px solid var(--tape-blue-light);
+    outline-offset: 1px;
+}

@@ -1,7 +1,6 @@
         {{-- =============================================== area tabs --}}
-        {{-- Every panel stays in the DOM (x-show, never x-if) because the
-             charts are built once on DOMContentLoaded; app.js re-measures
-             them on dashboard:tab-shown. --}}
+        {{-- Every panel stays in the DOM (x-show, never x-if): the server drew
+             both, and a script that takes one up does it once. --}}
             <div class="tabbar">
                 <div class="tablist" role="tablist" aria-label="{{ __('Areas') }}" x-ref="tablist"
                      x-on:keydown.arrow-right.prevent="move(1)"

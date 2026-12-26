@@ -44,7 +44,7 @@ class StrengthProgressionCardTest extends TestCase
         return date('Y-m-d', strtotime('-'.(7 * $weeks).' days'));
     }
 
-    public function test_the_card_renders_from_recorded_sets_and_names_its_limits(): void
+    public function test_the_card_reads_recorded_sets_and_names_its_limits(): void
     {
         // The mirror's usual shape: a circuit session whose sets carry reps but no
         // weight, most of them unclassified, plus a REST row.
@@ -61,17 +61,14 @@ class StrengthProgressionCardTest extends TestCase
         $this->actingAs($this->athlete())->get('/')
             ->assertOk()
             ->assertSee('Strength progression')
-            ->assertSee('id="chart-strength-progress"', false)
-            ->assertSee('Unclassified')
-            ->assertSee('best week 22')
-            // The card names both boundaries of this mirror: set-recorded
-            // workouts only, and reps because no set carries a weight.
-            ->assertSee('Only workouts the watch recorded set by set count here; a circuit session without set data is missing.')
-            ->assertSee('No recorded set carries a weight in this window, so progression is counted in reps.')
-            ->assertSee('The watch cannot classify most circuit movements; they land in Unclassified.');
+            ->assertSeeInOrder(['Unclassified', '15', 'reps', 'Best', '22 reps'])
+            // Two limits a reader has to know: only sessions with set data
+            // are in here, and most circuit movements have no name.
+            ->assertSeeInOrder(['Basis', 'Set data', 'circuits without it are missing'])
+            ->assertSee('movements the watch cannot name');
     }
 
-    public function test_weighted_categories_answer_in_kilograms_with_the_stagnation_reading(): void
+    public function test_weighted_movements_answer_in_kilograms_and_say_when_they_stand_still(): void
     {
         foreach ([4, 3, 2, 1] as $week) {
             $this->seedSession($week, $this->weeksAgo($week), [
@@ -81,31 +78,33 @@ class StrengthProgressionCardTest extends TestCase
 
         $this->actingAs($this->athlete())->get('/')
             ->assertOk()
-            ->assertSee('top 80 kg')
-            ->assertSee('Top weight steady at 80 kg for 4 weeks')
-            ->assertDontSee('No recorded set carries a weight in this window');
+            // The newest set is a week old, and the best must not claim to be fresher.
+            ->assertSeeInOrder(['Squat', '80', 'kg', 'Best', '80 kg', 'Week '.(int) date('W', strtotime('-7 days')), 'unchanged for 4 weeks']);
+    }
+
+    public function test_three_movements_are_drawn_and_the_others_counted(): void
+    {
+        $this->seedSession(1, $this->weeksAgo(1), [
+            ...array_fill(0, 4, ['cat' => 'UNKNOWN', 'reps' => 4, 'weight' => null]),
+            ...array_fill(0, 3, ['cat' => 'FLYE', 'reps' => 8, 'weight' => null]),
+            ...array_fill(0, 2, ['cat' => 'SQUAT', 'reps' => 5, 'weight' => null]),
+            ['cat' => 'ROW', 'reps' => 20, 'weight' => null],
+            ['cat' => 'SIT_UP', 'reps' => 15, 'weight' => null],
+        ]);
+
+        $card = $this->actingAs($this->athlete())->getJson('/api/dashboard/charts?days=30')->assertOk()->json('cards.strength');
+
+        $this->assertSame(['Unclassified', 'Flye', 'Squat'], preg_match_all('/<h3>(.+?)<\/h3>/', $card, $rows) ? $rows[1] : []);
+        $this->assertMatchesRegularExpression('/Most trained<\/dt><dd class="num">3 <small>of 5</', $card);
     }
 
     public function test_the_card_disappears_honestly_when_the_mirror_holds_no_sets(): void
     {
+        $this->seedSession(1, $this->weeksAgo(1), []);
+
         $this->actingAs($this->athlete())->get('/')
             ->assertOk()
-            ->assertDontSee('Strength progression')
-            ->assertDontSee('id="chart-strength-progress"', false);
-    }
-
-    public function test_the_range_endpoint_carries_the_chart_and_the_row_fragment(): void
-    {
-        $this->seedSession(1, $this->weeksAgo(1), [
-            ['cat' => 'UNKNOWN', 'reps' => 12, 'weight' => null],
-        ]);
-
-        $response = $this->actingAs($this->athlete())
-            ->getJson('/api/dashboard/charts?days=30')
-            ->assertOk()
-            ->assertJsonStructure(['charts' => ['strengthProgress' => ['weeks', 'series', 'runningIndex']]]);
-
-        $this->assertSame('Unclassified', $response->json('charts.strengthProgress.series.0.label'));
-        $this->assertStringContainsString('data-kpi="strengthProgress"', $response->json('kpi.strengthProgress'));
+            ->assertSee('Training calendar')
+            ->assertDontSee('Strength progression');
     }
 }

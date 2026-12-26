@@ -24,18 +24,18 @@ walk through before installing anything: sign in as `demo@example.com`
 with the password `demo-demo-demo`. It runs on generated data and puts
 itself back every night.
 
-![A muscle map with per-zone load and its findings beside it, one tab away from the training-load view](docs/images/dashboard-dark.png)
+![A 3D muscle map with the load of every zone, a time axis under it and, beside it, what can be trained and from when](docs/images/dashboard-dark.webp)
 
 <table>
 <tr>
 <td width="64%">
 
-![The same page in light mode](docs/images/dashboard-light.png)
+![The load tab in light mode: load ratio, fitness against fatigue, a calendar of thirteen weeks and the nights against the athlete's own HRV band](docs/images/dashboard-load.webp)
 
 </td>
 <td width="36%">
 
-![The same page on a phone](docs/images/dashboard-mobile.png)
+![The quadriceps opened on a phone: the course of its load, when it is fresh again and what to do until then](docs/images/dashboard-mobile.webp)
 
 </td>
 </tr>
@@ -60,9 +60,10 @@ browser language unless the profile says otherwise.</sub>
   (streamable HTTP with OAuth 2.1, PKCE and dynamic client registration)
   for claude.ai, ChatGPT, Mistral's Le Chat (renamed Vibe), LM Studio and
   anything else that speaks it.
-- **Dashboard**: Laravel + Alpine + Chart.js. It draws the body map and
-  the training load, and it is also the login the connector authenticates
-  against and the place where you set what the chat may see.
+- **Dashboard**: Laravel + Alpine, with three.js for the body. It draws
+  the body map and the training load, and it is also the login the
+  connector authenticates against and the place where you set what the
+  chat may see.
 - **Fetcher**: Python (`fetcher/`), pulls daily metrics and activities via
   [python-garminconnect](https://github.com/cyberjunky/python-garminconnect)
   into one athlete's schema of a PostgreSQL database, which both of the
@@ -265,8 +266,8 @@ MIT, see [LICENSE](LICENSE). The muscle polygons in
 [body-highlighter](https://github.com/lahaxearnaud/body-highlighter)
 project family and are MIT-licensed as well.
 
-Two bundled assets carry their own terms. The 3D figure
-`resources/models/body-zones.glb` is an adaptation of BodyParts3D
+Two bundled assets carry their own terms. The 3D figure, the three files
+in `resources/models/`, is an adaptation of BodyParts3D
 (© The Database Center for Life Science) and stays under
 CC Attribution-Share Alike 2.1 Japan;
 [resources/models/CREDITS.md](resources/models/CREDITS.md) carries the

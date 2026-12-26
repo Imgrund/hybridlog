@@ -41,6 +41,22 @@ final class NumberFormat
             : $formatted;
     }
 
+    /** A reading that may be missing, and says so with a dash. */
+    public static function reading(int|float|null $value, int $decimals = 0): string
+    {
+        return $value === null ? '–' : self::format($value, $decimals);
+    }
+
+    /** A whole number with its sign, the minus as wide as the plus. */
+    public static function signed(int|float|null $value): string
+    {
+        $sign = match ((int) round($value ?? 0) <=> 0) {
+            1 => '+', -1 => '−', default => '',
+        };
+
+        return $sign.self::reading($value === null ? null : abs(round($value)));
+    }
+
     /** @return array{0: string, 1: string} decimal point, thousands separator */
     private static function separators(): array
     {

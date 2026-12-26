@@ -115,6 +115,20 @@ return [
     ],
 
     /*
+     * The kinds of session the outlook answers for, each named by the
+     * entries above that stand for it. What such a session asks of the
+     * muscles follows from their weights; see App\Garmin\SessionOutlook.
+     */
+    'session_kinds' => [
+        'push' => ['categories' => ['BENCH_PRESS', 'SHOULDER_PRESS']],
+        'pull' => ['categories' => ['PULL_UP', 'ROW']],
+        'legs' => ['categories' => ['SQUAT', 'DEADLIFT']],
+        'trunk' => ['categories' => ['CORE', 'CHOP']],
+        'run' => ['activity_types' => ['running']],
+        'hiit' => ['activity_types' => ['hiit']],
+    ],
+
+    /*
      * Freshness decay: accumulated load halves every N hours. The fallback
      * applies to any zone the table below does not name.
      */

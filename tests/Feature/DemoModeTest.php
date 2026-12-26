@@ -220,13 +220,13 @@ class DemoModeTest extends TestCase
 
     public function test_the_header_says_this_is_a_public_demo(): void
     {
-        // Quietly, in the line the Garmin warnings would have used: on a
-        // demo those all say something untrue, and by the evening the
-        // seed's own timestamp reads as a fetch that stopped running.
+        // Quietly, in the line that otherwise says how old the data is: on
+        // a demo that line would only say untrue things, and by the evening
+        // the seed's own timestamp reads as a fetch that stopped running.
         $this->actingAs($this->athlete())
             ->get('/')
             ->assertSee('Public demo')
-            ->assertSee('A public demo on generated data', false)
+            ->assertSee('Generated data')
             // The one real action in that header cannot work here, so it
             // is not offered: a button that only ever explains itself is
             // worse than no button.

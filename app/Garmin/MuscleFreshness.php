@@ -41,8 +41,23 @@ class MuscleFreshness
     /** Freshness a zone counts as recovered at, for the forecast. */
     private const RECOVERED_AT = 90;
 
+    /** The reading from which on a zone counts as fresh and holds no session back. */
+    public const FRESH_FROM = 75;
+
+    /**
+     * The same threshold for the unrounded model: a zone printed as 75 %
+     * must not be announced as free in half an hour.
+     */
+    public const FREE_FROM = self::FRESH_FROM - 0.5;
+
     /** Beyond this the forecast is a guess about next week, not a plan. */
     private const FORECAST_MAX_HOURS = 168;
+
+    /** How long before its anchor a session already counts; see anchor(). */
+    public const LEAD_HOURS = 12;
+
+    /** After this a session has decayed past anything the map could show. */
+    public const MEMORY_HOURS = 288;
 
     /**
      * The windows the volume lens offers, in days. Seven is the week the
@@ -72,6 +87,15 @@ class MuscleFreshness
         ];
     }
 
+    /**
+     * The moment a training day starts to decay from. Load is booked per
+     * day rather than per session, and 18:00 is the typical session time.
+     */
+    public static function anchor(string $day): int
+    {
+        return (int) strtotime($day.' 18:00');
+    }
+
     /** Half-life in hours for one zone, falling back to the global one. */
     public static function halfLife(string $zone): float
     {
@@ -87,7 +111,7 @@ class MuscleFreshness
 
         $dayZone = $this->dayZoneLoad($sets, $activities);
         if ($dayZone === []) {
-            return ['zones' => [], 'hasData' => false];
+            return ['zones' => [], 'hasData' => false, 'timeline' => null];
         }
 
         // Decayed accumulation for a given moment, per zone. The half-life
@@ -98,9 +122,8 @@ class MuscleFreshness
             $halfLifeH = self::halfLife($zone);
             $acc = 0.0;
             foreach ($dayZone[$zone] ?? [] as $day => $entry) {
-                $eventTs = strtotime($day.' 18:00'); // typical session time
-                $hours = ($atTs - $eventTs) / 3600.0;
-                if ($hours < -12 || $hours > 24 * 12) {
+                $hours = ($atTs - self::anchor($day)) / 3600.0;
+                if ($hours < -self::LEAD_HOURS || $hours > self::MEMORY_HOURS) {
                     continue;
                 }
                 $acc += $entry['points'] * pow(0.5, max(0.0, $hours) / $halfLifeH);
@@ -132,6 +155,8 @@ class MuscleFreshness
             }
         }
 
+        $timeline = MuscleTimeline::from($dayZone, $ceiling, $now);
+
         $result = [];
         foreach ($zones as $zone) {
             $accNow = $accAt($zone, $now);
@@ -148,11 +173,16 @@ class MuscleFreshness
                 'freshness' => (int) round($freshness),
                 'lastTrained' => array_key_first($days),
                 'windows' => $this->windows($days),
-                'recoversAt' => $this->recoveryForecast($accNow, $ceiling, $zone, $days),
+                'recoversAt' => $this->recoveryForecast($timeline, $zone),
             ];
         }
 
-        return ['zones' => $result, 'hasData' => true, 'volumeCeiling' => $this->volumeCeilings($result)];
+        return [
+            'zones' => $result,
+            'hasData' => true,
+            'volumeCeiling' => $this->volumeCeilings($result),
+            'timeline' => $timeline,
+        ];
     }
 
     /**
@@ -233,39 +263,18 @@ class MuscleFreshness
     }
 
     /**
-     * When the zone is projected back at RECOVERED_AT % freshness. Past
-     * the last event every term of the sum shares one half-life, so the
-     * whole accumulation decays as a single exponential and the moment
-     * inverts in closed form rather than by stepping through hours.
-     *
-     * Null means either nothing to wait for or nothing worth saying: an
-     * already recovered zone, and one whose projection runs past a week.
-     *
-     * @param  array<string, array{points: float}>  $days
+     * When the zone is projected back at RECOVERED_AT % freshness. Null
+     * means either nothing to wait for or nothing worth saying: an already
+     * recovered zone, and one whose projection runs past a week.
      */
-    private function recoveryForecast(float $accNow, float $ceiling, string $zone, array $days): ?string
+    private function recoveryForecast(array $timeline, string $zone): ?string
     {
-        $target = $ceiling * (1.0 - self::RECOVERED_AT / 100);
-        if ($ceiling <= 0.0 || $accNow <= $target || $target <= 0.0) {
-            return null;
-        }
+        $now = $timeline['now'];
+        $at = MuscleTimeline::freeAt($timeline, $zone, self::RECOVERED_AT, $now);
 
-        // Start the projection after the last event, not at this moment:
-        // sessions are booked at 18:00, so before the evening a same-day
-        // event still lies ahead and the closed form would not hold yet.
-        $lastEventTs = 0;
-        foreach (array_keys($days) as $day) {
-            $lastEventTs = max($lastEventTs, (int) strtotime($day.' 18:00'));
-        }
-        $from = max(time(), $lastEventTs);
-
-        $hours = self::halfLife($zone) * log($accNow / $target, 2);
-        $at = $from + (int) round($hours * 3600);
-        if ($at - time() > self::FORECAST_MAX_HOURS * 3600) {
-            return null;
-        }
-
-        return date('Y-m-d H:i', $at);
+        return $at === null || $at === $now || $at - $now > self::FORECAST_MAX_HOURS * 3600
+            ? null
+            : date('Y-m-d H:i', $at);
     }
 
     /**
@@ -304,7 +313,7 @@ class MuscleFreshness
      * their own reliability instead of implying a precision the data
      * does not have.
      *
-     * @return array<string, array<string, array{points: float, sets: float, measured: float, sessions: array<string, array{label: string, points: float}>}>>
+     * @return array<string, array<string, array{points: float, sets: float, measured: float, sessions: array<string, array{label: string, kind: string, family: string, at: int, points: float, sets: float, minutes: int|null, load: int|null, measured: bool, moves: array<string, int>}>}>>
      */
     private function dayZoneLoad(Collection $sets, Collection $activities): array
     {
@@ -314,28 +323,32 @@ class MuscleFreshness
         // workout: at least MIN_MAPPED_SETS mapped sets forming the majority
         // of its active sets. Otherwise the activity falls back to its
         // training load so sparse circuit set data cannot suppress it.
-        $setStats = [];
+        $setTotals = [];
+        $moves = [];
         foreach ($sets as $set) {
             $id = $set->activity_id;
-            $setStats[$id]['total'] = ($setStats[$id]['total'] ?? 0) + 1;
-            // Same lookup order as the event pass below: a set the exercise
-            // name rescues is mapped, and counting it as unmapped here
-            // would keep its own session on the fallback.
-            if (! empty($config['exercises'][trim((string) ($set->exercise_name ?? ''))])
-                || ! empty($config['categories'][$set->exercise_category])) {
-                $setStats[$id]['mapped'] = ($setStats[$id]['mapped'] ?? 0) + 1;
+            $setTotals[$id] = ($setTotals[$id] ?? 0) + 1;
+            if ($move = $this->move($set)) {
+                $moves[$id][$move] = ($moves[$id][$move] ?? 0) + 1;
             }
         }
         $setsRepresentative = [];
-        foreach ($setStats as $id => $s) {
-            $mapped = $s['mapped'] ?? 0;
-            $setsRepresentative[$id] = $mapped >= self::MIN_MAPPED_SETS && $mapped >= 0.5 * $s['total'];
+        foreach ($moves as $id => $counts) {
+            $mapped = array_sum($counts);
+            $setsRepresentative[$id] = $mapped >= self::MIN_MAPPED_SETS && $mapped >= 0.5 * $setTotals[$id];
         }
 
-        $names = [];
+        $known = [];
         foreach ($activities as $a) {
-            $names[$a->id] = $this->sessionLabel($a);
+            $known[$a->id] = [
+                'label' => Stimulus::label($a),
+                'kind' => Stimulus::kind($a->type_key),
+                'family' => Stimulus::family($a->type_key),
+                'minutes' => ($a->duration_s ?? null) ? (int) round($a->duration_s / 60) : null,
+                'load' => ($a->training_load ?? null) ? (int) round($a->training_load) : null,
+            ];
         }
+        $unnamed = fn (string $kind, string $family): array => ['label' => $kind, 'kind' => $kind, 'family' => $family, 'minutes' => null, 'load' => null];
 
         // 1. Collect load events: [timestamp, zone => weight, points, ...]
         $events = [];
@@ -344,12 +357,8 @@ class MuscleFreshness
             if (empty($setsRepresentative[$set->activity_id])) {
                 continue; // activity is accounted via training load instead
             }
-            // The specific variant wins over the category when we know it
-            // maps somewhere else; see config/muscle_map.php.
-            $mapping = $config['exercises'][trim((string) ($set->exercise_name ?? ''))]
-                ?? $config['categories'][$set->exercise_category]
-                ?? null;
-            if (! $mapping) {
+            $move = $this->move($set);
+            if ($move === null) {
                 continue;
             }
             $kg = $set->weight_g ? $set->weight_g / 1000.0 : self::BODYWEIGHT_PROXY_KG;
@@ -358,11 +367,11 @@ class MuscleFreshness
             $ts = strtotime($set->start_local ?? $set->activity_start ?? $set->activity_date.' 12:00');
             $events[] = [
                 'ts' => $ts,
-                'mapping' => $mapping,
+                'mapping' => self::weights($move),
                 'points' => $points,
                 'measured' => true,
                 'session' => (string) $set->activity_id,
-                'label' => $names[$set->activity_id] ?? __('Strength'),
+                'about' => ($known[$set->activity_id] ?? $unnamed(__('Strength'), 'strength')) + ['moves' => $moves[$set->activity_id]],
             ];
         }
 
@@ -381,7 +390,7 @@ class MuscleFreshness
                 'points' => (float) $a->training_load * self::ACTIVITY_LOAD_SCALE,
                 'measured' => false,
                 'session' => (string) $a->id,
-                'label' => $names[$a->id] ?? __('Session'),
+                'about' => $known[$a->id] + ['moves' => []],
             ];
         }
 
@@ -402,9 +411,14 @@ class MuscleFreshness
                     = ($dayZone[$zone][$day]['sets'] ?? 0.0) + ($event['measured'] ? $weight : 0.0);
                 $dayZone[$zone][$day]['measured']
                     = ($dayZone[$zone][$day]['measured'] ?? 0.0) + ($event['measured'] ? $points : 0.0);
-                $dayZone[$zone][$day]['sessions'][$session]['label'] = $event['label'];
-                $dayZone[$zone][$day]['sessions'][$session]['points']
-                    = ($dayZone[$zone][$day]['sessions'][$session]['points'] ?? 0.0) + $points;
+                $booked = $dayZone[$zone][$day]['sessions'][$session] ?? null;
+                $dayZone[$zone][$day]['sessions'][$session] = [
+                    ...$event['about'],
+                    'at' => min($booked['at'] ?? $event['ts'], $event['ts']),
+                    'measured' => $event['measured'],
+                    'points' => ($booked['points'] ?? 0.0) + $points,
+                    'sets' => ($booked['sets'] ?? 0.0) + ($event['measured'] ? $weight : 0.0),
+                ];
             }
         }
 
@@ -412,32 +426,31 @@ class MuscleFreshness
     }
 
     /**
-     * What to call a session in the attribution list. The activity type
-     * carries the meaning; Garmin's auto-generated name does not, because
-     * it is the place plus the sport in the device language ("Springfield
-     * Running") and three rows reading "HIIT" tell the athlete nothing
-     * about which session did what. What the athlete typed themselves
-     * sits behind a separator ("Strength - 50 WB unbroken"), and that
-     * part is worth keeping.
+     * The entry of config/muscle_map.php a set is read through, null when it
+     * maps nowhere. The specific variant wins over the category when we know
+     * it loads something else.
      */
-    private function sessionLabel(object $activity): string
+    private function move(object $set): ?string
     {
-        $type = match ($activity->type_key) {
-            'hiit' => __('HIIT'),
-            'strength_training' => __('Strength'),
-            'running', 'treadmill_running', 'trail_running' => __('Run'),
-            'cycling' => __('Ride'),
-            'indoor_rowing' => __('Row'),
-            'pilates' => __('Pilates'),
-            'indoor_cardio', 'fitness_equipment' => __('Cardio'),
-            default => __('Session'),
+        $config = config('muscle_map');
+        $variant = trim((string) ($set->exercise_name ?? ''));
+
+        return match (true) {
+            ! empty($config['exercises'][$variant]) => $variant,
+            ! empty($config['categories'][$set->exercise_category]) => $set->exercise_category,
+            default => null,
         };
+    }
 
-        $name = trim((string) ($activity->name ?? ''));
-        if (preg_match('/[-:–—]\s*(\S.*)$/u', $name, $match)) {
-            return $type.': '.trim($match[1]);
-        }
+    /**
+     * What one set of a move loads, zone by zone.
+     *
+     * @return array<string, float>
+     */
+    public static function weights(string $move): array
+    {
+        $config = config('muscle_map');
 
-        return $type;
+        return $config['exercises'][$move] ?? $config['categories'][$move] ?? [];
     }
 }

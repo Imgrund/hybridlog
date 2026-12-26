@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature;
 
 use App\Models\User;
+use Dom\HTMLDocument;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -28,13 +29,13 @@ class BodyMapSheetTest extends TestCase
 
     public function test_the_detail_turns_into_a_sheet_only_where_the_map_needs_the_room(): void
     {
-        $html = $this->render();
-
         // One source of truth for the breakpoint: `narrow` comes from a
         // media query in JS. A second one in CSS would drift, and the sheet
         // would go fixed while the scroll nudge still thought otherwise.
-        $this->assertStringContainsString("narrow: window.matchMedia('(max-width: 1023px)').matches", $html);
-        $this->assertStringContainsString("x-bind:class=\"{ 'bm-sheet': narrow && sel }\"", $html);
+        $state = (string) file_get_contents(resource_path('js/body-map.js'));
+        $this->assertSame(1, substr_count($state, '(max-width: 1023px)'), 'the breakpoint is written down once');
+        $this->assertStringContainsString('narrow: window.matchMedia(NARROW).matches', $state);
+        $this->assertStringContainsString("x-bind:class=\"{ 'bm-sheet': narrow && sel }\"", $this->render());
     }
 
     public function test_the_sheet_names_what_is_open_and_offers_a_way_out(): void
@@ -42,12 +43,11 @@ class BodyMapSheetTest extends TestCase
         $html = $this->render();
 
         $this->assertStringContainsString('class="bm-sheet-head"', $html);
-        $this->assertStringContainsString("x-text=\"selSystem?.label ?? selZone?.label ?? ''\"", $html);
+        // One heading names what is open, for the eye and for the region
+        // it labels, on a phone and beside the figure alike.
+        $this->assertStringContainsString('aria-labelledby="bm-panel-name"', $html);
+        $this->assertStringContainsString("<h2 id=\"bm-panel-name\" x-text=\"selSystem?.label ?? selZone?.label ?? ''\"", $html);
         $this->assertStringContainsString('aria-label="'.__('Close the detail').'"', $html);
-
-        // The head repeats the title, so the heading in the detail below it
-        // steps aside while the sheet is up.
-        $this->assertStringContainsString('x-show="!narrow"', $html);
     }
 
     public function test_the_thumbnail_shows_both_sides_and_marks_the_selection(): void
@@ -64,12 +64,18 @@ class BodyMapSheetTest extends TestCase
     {
         $html = $this->render();
 
-        // The list is the navigation between findings. On a phone it is the
-        // only way to reach a zone the finger cannot hit, so it may not
+        // The lists are the navigation between findings. On a phone they are
+        // the only way to reach a zone the finger cannot hit, so neither may
         // disappear on the tap that used it.
-        $this->assertStringContainsString('x-show="!sel || narrow"', $html);
-        $this->assertStringContainsString('x-on:click="toggle(key, $event.currentTarget)"', $html);
-        $this->assertStringContainsString("x-bind:aria-pressed=\"sel === key ? 'true' : 'false'\"", $html);
+        $page = HTMLDocument::createFromString($html, LIBXML_NOERROR);
+        foreach (['QUADRICEPS', 'ABDUCTORS', 'heart', 'metabolism'] as $key) {
+            $row = $page->querySelector("button[x-on\\:click=\"toggle('{$key}', \$event.currentTarget)\"]");
+            $this->assertNotNull($row, "{$key} has no row to open it from");
+            $this->assertSame("sel === '{$key}' ? 'true' : 'false'", $row->getAttribute('x-bind:aria-pressed'));
+            for ($el = $row; $el !== null; $el = $el->parentElement) {
+                $this->assertStringNotContainsString('sel', (string) $el->getAttribute('x-show'), "{$key} hides with the selection");
+            }
+        }
     }
 
     public function test_the_hint_under_the_map_leads_to_the_zone_list(): void

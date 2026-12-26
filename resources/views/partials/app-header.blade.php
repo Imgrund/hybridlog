@@ -1,24 +1,8 @@
-{{-- The shared page chrome of every dashboard surface: header,
-     navigation, the data-basis strip and the fetch progress notes. --}}
+{{-- The page chrome: day, state of the data, actions, and the progress of
+     a running fetch. One line on a wide page and two on a phone, because
+     whatever stands here pushes the body down the screen. --}}
         @php
-            $fetchAt = $lastFetch ? \Carbon\Carbon::parse($lastFetch) : null;
-            $fetchLabel = match (true) {
-                $fetchAt === null => __('no Garmin fetch'),
-                $fetchAt->isToday() => __('Garmin fetch :time', ['time' => $fetchAt->format('H:i')]),
-                default => __('Garmin fetch :time', ['time' => $fetchAt->isoFormat(__('MMM D, HH:mm'))]),
-            };
-            $watchSync = \App\Garmin\WatchSync::describe($watchSyncedAt);
             $surfaceTitle = now()->isoFormat(__('dddd, MMMM D'));
-        @endphp
-
-        {{-- ================================================== header --}}
-        {{-- Toolbar contract: meta text lives left under the title, the
-             right side holds only things one can click. The title is the
-             day (the page's actual context); the app needs no name said
-             to its only user. Right side speaks in two tiers: the one
-             real action (plus the connect CTA while unconnected) keeps
-             button chrome, navigation and state stand as quiet words. --}}
-        @php
             // Green only with evidence: a fetch that brought data back, and
             // no login failure since. Anything else (never fetched, or a
             // dead session) points at the sign-in, which is the one thing
@@ -32,81 +16,19 @@
         @endphp
 
         <div class="app-shell-head">
-        <header class="app-header mb-6 flex flex-wrap items-center gap-x-4 gap-y-3">
+        {{-- The title is the day, the page's actual context; the app needs
+             no name said to its only user, so on a phone the mark stands
+             for it. The right side holds only things one can click. --}}
+        <header class="app-header">
             <a href="{{ route('dashboard') }}" class="brand-lockup" aria-label="Hybridlog">
                 <span class="brand-slash" aria-hidden="true"></span>
-                <span>hybridlog</span>
+                <span class="brand-word">hybridlog</span>
             </a>
-            <div>
-                <h1 class="text-2xl font-bold tracking-tight leading-none">{{ $surfaceTitle }}</h1>
-                <p class="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted">
-                    {{-- This timestamp is the age of everything below it,
-                         which makes it the one honest place to ask for a
-                         newer one: "is there anything new" is answered by
-                         re-reading the mirror, and the line that says when
-                         it was last read is where a reader looks first.
-                         A link rather than a button, so it works before
-                         Alpine and keeps whichever range is being read.
-                         The arrow turns while a fetch is under way, from
-                         wherever it was started. --}}
-                    <a href="{{ url()->full() }}" class="inline-flex items-center gap-1.5 underline-offset-2 hover:text-secondary hover:underline"
-                       title="{{ __('Reload the view to see whether new data has arrived.') }}">
-                        <svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" @class(['icon-spin' => $fetchRunning])><path d="M23 4v6h-6"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
-                        {{ $fetchLabel }}
-                    </a>
-                    {{-- The watch sync used to sit here as a second
-                         timestamp. It now stands in the data-basis strip
-                         below the navigation, beside the other three
-                         answers to "is this complete", where it is a fact
-                         about the data rather than a second clock in the
-                         title line. --}}
-                </p>
-                @if ($demoMode)
-                    {{-- On a public demo the four Garmin verdicts below all
-                         say something untrue: there is no watch, no stored
-                         session and no scheduled fetch, and by the evening
-                         the seed's own timestamp reads as a fetch that
-                         "appears to have stopped running". So the demo says
-                         what is actually the case, once, in the line those
-                         warnings would have used. --}}
-                    <p class="mt-1 text-sm text-muted">
-                        {{ __('A public demo on generated data: everybody shares one account, and everything is reset each night.') }}
-                    </p>
-                @elseif (in_array($dataStatus->state, ['auth_broken', 'not_connected'], true))
-                    {{-- A missing Garmin session outranks everything: no
-                         refresh and no watch sync can help until someone
-                         has signed in again. Both states carry the way to
-                         do that, because a hint that names a page one then
-                         has to go looking for is half an answer. --}}
-                    <p class="mt-1 text-sm" style="color: var(--status-critical-ink)">
-                        {{ $dataStatus->hint }}
-                        <a href="{{ route('connect.garmin') }}" class="font-semibold underline underline-offset-2">{{ __('Sign in to Garmin') }}</a>
-                    </p>
-                @elseif ($dataStatus->state === 'fetch_stale')
-                    <p class="mt-1 text-sm" style="color: var(--status-warning-ink)">
-                        {{ $dataStatus->hint }}
-                    </p>
-                @elseif ($watchSync && $watchSync['stale'])
-                    {{-- The answer to "I refreshed and nothing changed":
-                         the fetch can only mirror what the watch has
-                         already uploaded to Garmin. --}}
-                    <p class="mt-1 text-sm" style="color: var(--status-warning-ink)">
-                        {{ __('No watch sync since :label.', ['label' => $watchSync['label']]) }}
-                        {{ __('New values only arrive after a sync with the Garmin Connect app.') }}
-                    </p>
-                @endif
-            </div>
-            <div class="header-actions ml-auto flex flex-wrap items-center justify-end gap-x-2 gap-y-2">
-                {{-- Two different facts, and only one of them can be told
-                     here: that the numbers are generated (which a local
-                     installation seeded for a look around also is), and
-                     that this copy is the public shop window. The second
-                     one includes the first. --}}
-                @if ($demoMode)
-                    <span class="pill" data-status="neutral">{{ __('Public demo') }}</span>
-                @elseif ($isDemo)
-                    <span class="pill" data-status="neutral">{{ __('Demo data') }}</span>
-                @endif
+            <h1>{{ $surfaceTitle }}</h1>
+            {{-- What the page below is standing on. Above every number it
+                 qualifies. --}}
+            <x-data-quality :quality="$dataQuality" :demo="$demoMode" :seeded="$isDemo" :fetching="$fetchRunning" />
+            <div class="header-actions">
                 {{-- No fetch button on a demo. It is the one real action in
                      this header and it cannot work there: nothing is signed
                      in to Garmin, and a button that only ever explains
@@ -118,8 +40,8 @@
                         {{-- The arrow that names the action turns while the
                              action runs: the button's own icon is the
                              spinner, so no second element appears. --}}
-                        <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" :class="busy && 'icon-spin'"><path d="M23 4v6h-6"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
-                        <span x-text="busy ? @js(__('Starting …')) : @js(__('Fetch from Garmin'))">{{ __('Fetch from Garmin') }}</span>
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" :class="busy && 'icon-spin'"><path d="M23 4v6h-6"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+                        <span class="btn-label" x-text="busy ? @js(__('Starting …')) : @js(__('Fetch from Garmin'))">{{ __('Fetch from Garmin') }}</span>
                     </button>
                 </form>
                 @endunless
@@ -132,7 +54,7 @@
                     <button type="button" class="btn btn-ghost btn-sm btn-icon" x-ref="menuButton"
                             @click="open = !open" :aria-expanded="open"
                             aria-haspopup="true" aria-label="{{ __('Account and connection') }}">
-                        <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
                         {{-- The dot rides on the icon rather than beside it,
                              so the button keeps one shape whether or not a
                              connector is attached. Beside it, the button
@@ -181,9 +103,21 @@
             </div>
         </header>
 
-        {{-- What the page below is standing on. Above every number it
-             qualifies. --}}
-        <x-data-quality :quality="$dataQuality" />
+        {{-- Two states no strip can carry, because nothing below moves
+             until somebody acts. A missing session outranks a stopped
+             fetch and brings the way to sign in along: a hint that names a
+             page one then has to go looking for is half an answer. A watch
+             that has not synced is an ordinary gap and stays in the strip.
+             None of it on the public demo, which has no watch, no session
+             and no schedule to report on. --}}
+        @if (! $demoMode && ($dataStatus->needsSignIn() || $dataStatus->state === 'fetch_stale'))
+            <p class="app-alert" data-status="{{ $dataStatus->needsSignIn() ? 'critical' : 'warning' }}">
+                {{ $dataStatus->hint }}
+                @if ($dataStatus->needsSignIn())
+                    <a href="{{ route('connect.garmin') }}">{{ __('Sign in to Garmin') }}</a>
+                @endif
+            </p>
+        @endif
         </div>
 
         @if (session('fetch_started') || $fetchRunning)
