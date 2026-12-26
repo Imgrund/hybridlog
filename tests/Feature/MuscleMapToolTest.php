@@ -11,7 +11,9 @@ use App\Mcp\Tools\GetMuscleMapTool;
 use App\Models\ConnectorSettings;
 use App\Models\McpToolCall;
 use App\Models\SymptomLog;
+use App\View\Components\BodyMap;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Server\Testing\TestResponse;
 use Tests\TestCase;
@@ -112,6 +114,35 @@ class MuscleMapToolTest extends TestCase
 
         $this->assertFalse($forearm['has_data']);
         $this->assertArrayNotHasKey('freshness', $forearm);
+    }
+
+    public function test_the_chat_names_the_hours_the_map_prints(): void
+    {
+        $this->seedSquatSession(1, 1);
+        $model = app(MuscleFreshness::class)->compute(
+            app(GarminData::class)->strengthSets(90),
+            app(GarminData::class)->activities(400),
+        );
+        $map = new BodyMap(freshness: $model['zones'], volumeCeiling: $model['volumeCeiling'], timeline: $model['timeline']);
+        // One reading for both: two of them could fall on either side of an hour.
+        $this->mock(MuscleFreshness::class)->shouldReceive('compute')->andReturn($model);
+        $payload = $this->payload();
+        $said = fn (array $entry): string => isset($entry['recovers_at'])
+            ? Carbon::parse($entry['recovers_at'])->isoFormat('dd H[:00]')
+            : 'ready';
+
+        foreach (array_filter($map->zones, fn (array $zone): bool => $zone['hasData']) as $key => $zone) {
+            $this->assertSame($map->clock($zone['freeAt']), $said($payload['zones'][$key]), $key);
+        }
+        foreach (array_filter($map->outlook, fn (array $kind): bool => $kind['limit'] !== null) as $kind) {
+            $this->assertSame($map->clock($kind['freeAt']), $said($payload['ready_for'][$kind['key']]), $kind['key']);
+        }
+
+        $legs = $payload['ready_for']['legs'];
+        $this->assertFalse($legs['ready']);
+        $this->assertSame($payload['zones'][$legs['least_fresh_zone']]['freshness'], $legs['freshness']);
+        // Squats say nothing about a press, and unknown is not ready.
+        $this->assertSame(['label' => 'Push', 'has_data' => false], $payload['ready_for']['push']);
     }
 
     public function test_symptoms_ride_along_only_while_their_switch_is_on(): void

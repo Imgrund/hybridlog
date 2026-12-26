@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-26
+
+### Added
+
+- **A chat can say what the muscles are ready for.** `get-muscle-map-tool`
+  hands on the card of the dashboard as `ready_for`: push, pull, legs, core,
+  running and HIIT, each ready or with the hour it will be, and the zone
+  with the least left in it.
+
+### Fixed
+
+- **The map and the chat name the same hour again.** Since 0.2.0 the map
+  calls a zone ready at 75 % freshness, but `get-muscle-map-tool` still named
+  the hour of 90 %, up to two days later. `recovers_at` is now the hour the
+  map prints.
+
 ## [0.2.0] - 2026-12-26
 
 ### Added
@@ -648,7 +664,8 @@ history that led to it.
 - English interface with a German translation, following the browser language
   unless the profile says otherwise.
 
-[Unreleased]: https://github.com/Imgrund/hybridlog/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/Imgrund/hybridlog/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/Imgrund/hybridlog/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/Imgrund/hybridlog/compare/v0.1.20...v0.2.0
 [0.1.20]: https://github.com/Imgrund/hybridlog/compare/v0.1.19...v0.1.20
 [0.1.19]: https://github.com/Imgrund/hybridlog/compare/v0.1.18...v0.1.19
