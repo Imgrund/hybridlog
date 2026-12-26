@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-26
+
 ### Added
 
 - **The body map can be read at any moment between two weeks ago and three
@@ -646,7 +648,8 @@ history that led to it.
 - English interface with a German translation, following the browser language
   unless the profile says otherwise.
 
-[Unreleased]: https://github.com/Imgrund/hybridlog/compare/v0.1.20...HEAD
+[Unreleased]: https://github.com/Imgrund/hybridlog/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/Imgrund/hybridlog/compare/v0.1.20...v0.2.0
 [0.1.20]: https://github.com/Imgrund/hybridlog/compare/v0.1.19...v0.1.20
 [0.1.19]: https://github.com/Imgrund/hybridlog/compare/v0.1.18...v0.1.19
 [0.1.18]: https://github.com/Imgrund/hybridlog/compare/v0.1.17...v0.1.18
