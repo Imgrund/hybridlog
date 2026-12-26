@@ -38,9 +38,6 @@ class MuscleFreshness
      */
     private const MIN_MAPPED_SETS = 5;
 
-    /** Freshness a zone counts as recovered at, for the forecast. */
-    private const RECOVERED_AT = 90;
-
     /** The reading from which on a zone counts as fresh and holds no session back. */
     public const FRESH_FROM = 75;
 
@@ -49,9 +46,6 @@ class MuscleFreshness
      * must not be announced as free in half an hour.
      */
     public const FREE_FROM = self::FRESH_FROM - 0.5;
-
-    /** Beyond this the forecast is a guess about next week, not a plan. */
-    private const FORECAST_MAX_HOURS = 168;
 
     /** How long before its anchor a session already counts; see anchor(). */
     public const LEAD_HOURS = 12;
@@ -173,7 +167,6 @@ class MuscleFreshness
                 'freshness' => (int) round($freshness),
                 'lastTrained' => array_key_first($days),
                 'windows' => $this->windows($days),
-                'recoversAt' => $this->recoveryForecast($timeline, $zone),
             ];
         }
 
@@ -260,21 +253,6 @@ class MuscleFreshness
         }
 
         return $ceilings;
-    }
-
-    /**
-     * When the zone is projected back at RECOVERED_AT % freshness. Null
-     * means either nothing to wait for or nothing worth saying: an already
-     * recovered zone, and one whose projection runs past a week.
-     */
-    private function recoveryForecast(array $timeline, string $zone): ?string
-    {
-        $now = $timeline['now'];
-        $at = MuscleTimeline::freeAt($timeline, $zone, self::RECOVERED_AT, $now);
-
-        return $at === null || $at === $now || $at - $now > self::FORECAST_MAX_HOURS * 3600
-            ? null
-            : date('Y-m-d H:i', $at);
     }
 
     /**

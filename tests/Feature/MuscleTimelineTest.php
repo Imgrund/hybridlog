@@ -65,9 +65,9 @@ class MuscleTimelineTest extends TestCase
         return app(MuscleFreshness::class)->compute(...$this->history());
     }
 
-    private function map(?array $model = null): BodyMap
+    private function map(): BodyMap
     {
-        $model ??= $this->model();
+        $model = $this->model();
 
         return new BodyMap(
             freshness: $model['zones'],
@@ -98,7 +98,7 @@ class MuscleTimelineTest extends TestCase
                     freshness,
                     fill: fillOf(scale, 100 - freshness),
                     band: bandOf(scale, freshness),
-                    free: freeAt(timeline, zone, 90, now),
+                    free: freeAt(timeline, zone, scale.freeFrom, now),
                     week: weekAt(timeline, zone, now),
                     days: ledger[zone].map((at) => loadAt(timeline, zone, at)),
                 }];
@@ -117,8 +117,7 @@ class MuscleTimelineTest extends TestCase
 
     public function test_the_browser_reads_the_same_body_at_now_as_the_server(): void
     {
-        $model = $this->model();
-        $map = $this->map($model);
+        $map = $this->map();
         $browser = $this->inTheBrowser($map)['zones'];
 
         $loaded = 0;
@@ -126,13 +125,7 @@ class MuscleTimelineTest extends TestCase
             $this->assertSame($zone['freshness'], $browser[$key]['freshness'], "{$key}: freshness");
             $this->assertSame($zone['fill'], $browser[$key]['fill'], "{$key}: colour");
             $this->assertSame($zone['band'], $browser[$key]['band'], "{$key}: reading");
-            // What a chat is told, by get-muscle-map-tool.
-            $recoversAt = $model['zones'][$key]['recoversAt'];
-            if ($recoversAt !== null) {
-                $this->assertEqualsWithDelta(
-                    strtotime($recoversAt), $browser[$key]['free'], 120, "{$key}: back at 90 %",
-                );
-            }
+            $this->assertEqualsWithDelta($zone['freeAt'], $browser[$key]['free'], 1, "{$key}: ready from");
             $loaded += $zone['freshness'] < 100 ? 1 : 0;
         }
 
