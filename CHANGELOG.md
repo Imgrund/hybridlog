@@ -7,6 +7,76 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **The body map can be read at any moment between two weeks ago and three
+  days ahead.** A time axis under the figure carries the sessions that made
+  the load. Drag it, tap a session or press play, and two weeks of training
+  arrive and fade in nine seconds; the figure, the zones and the cards
+  beside them follow. What lies after now is the decay alone, drawn as a
+  projection.
+- **The page answers what can be trained, and from when.** Push, pull,
+  legs, core, running and HIIT stand beside the body, each ready or with
+  the hour it will be and the zone that holds it back. Below them is what
+  stands out against the athlete's own weeks: the longest break, the zones
+  outside the weekly set corridor, the steepest rise.
+- **All sixteen zones share one table.** Two weeks per zone in the colour
+  of the load, with its freshness, the week's sets against the corridor
+  and the hour it is fresh again. Opening one shows the course of its
+  load, the sessions behind it and how much of it was measured in sets
+  instead of estimated from an activity profile. A second card weighs push
+  against pull, quadriceps against hamstrings and upper against lower body
+  over four weeks.
+
+### Changed
+
+- **The 3D body is a new figure, and the first view where the browser can
+  draw it.** Every muscle carries its fibres, a glass skin closes the body,
+  and the heart beats at the athlete's resting pulse. A load has the colour
+  of the legend from every side, because the light that falls on a muscle
+  is measured and divided out. The three most loaded zones are named at the
+  figure; two fingers zoom, a double tap goes closer. The body is complete
+  after 611 kB, where the old one took 684, and the relief of the fibres
+  follows with 320. The flat map stays as the second view, for browsers
+  without WebGL 2 and for connections that ask to save data.
+- **The load tab is drawn by the server and read by one day.** Pointing at
+  a day anywhere, by mouse, finger or arrow key, moves all of its cards to
+  it: load ratio, fitness, fatigue and form, a calendar of thirteen weeks,
+  the nights against the athlete's own HRV band, intensity minutes,
+  strength progression and training effects. The paragraphs around the old
+  charts became labelled figures.
+- **The dashboard loads a third of the script it did.** Chart.js went with
+  the old charts: 95 kB instead of 282, compressed 34 instead of 97. The
+  tape in the logo and the tabs takes 19 kB instead of 265. The header
+  takes two lines on a phone and one on a desktop, so the body begins at
+  the top of the first screen.
+- **Recommendations say what to do and leave the reasons to the figures
+  beside them.** They are the same sentences the morning briefing and
+  `get-insights-tool` hand on, so those are shorter as well.
+
+### Fixed
+
+- **The load ratio no longer reads 4.0 when the watch sends none.** The
+  fallback counted the age of a day backwards, so four weeks of load all
+  counted as the last seven days: on the dashboard, in the morning
+  briefing, in the alerts and over MCP. The same load every day is a ratio
+  of 1.0 now, a log younger than four weeks has none, and a value the watch
+  sent more than a week ago no longer speaks for today.
+- **The hour a zone has recovered no longer comes out late.** Read before
+  the evening of a training day, the forecast left the older sessions
+  undecayed up to that evening. `get-muscle-map-tool` carries the same
+  value as `recovers_at`.
+- **Sessions and movements go by their names.** A "Zone-2 Run" was listed
+  as "Run: 2 Run", a sport hybridlog has no word for went by "Session", and
+  the strength card named movements in English on a German page.
+
+### Security
+
+- **The load tab's cache is kept per account.** Its key held the day and
+  the time of the last fetch only. On an installation with several
+  athletes, two of them with the same fetch time could be shown each
+  other's charts for up to ten minutes.
+
 ## [0.1.20] - 2026-12-24
 
 ### Security

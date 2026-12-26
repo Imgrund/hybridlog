@@ -31,6 +31,7 @@ composer-integrity.lock
 storage/*.key
 database/*.sqlite*
 fetcher/.tokens
+scripts/body-model/build
 scripts/body-model/stl
 scripts/body-model/parts_list.txt
 scripts/body-model/stl_list.tsv

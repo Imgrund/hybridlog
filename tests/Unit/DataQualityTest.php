@@ -107,7 +107,7 @@ class DataQualityTest extends TestCase
         $this->assertNull($this->evaluate()['flags']['watch']);
     }
 
-    public function test_a_broken_login_makes_the_fetch_a_gap_and_carries_its_hint(): void
+    public function test_a_broken_login_makes_the_fetch_a_gap(): void
     {
         $status = DataStatus::evaluate(
             Carbon::now()->toIso8601String(),
@@ -115,10 +115,7 @@ class DataQualityTest extends TestCase
             (object) ['error' => 'GarminConnectAuthenticationError', 'fetched_at' => Carbon::now()->toIso8601String()],
         );
 
-        $flag = $this->evaluate(status: $status)['flags']['fetch'];
-
-        $this->assertTrue($flag['gap']);
-        $this->assertNotNull($flag['detail']);
+        $this->assertTrue($this->evaluate(status: $status)['flags']['fetch']['gap']);
     }
 
     public function test_a_stale_watch_alone_does_not_make_the_fetch_a_gap(): void

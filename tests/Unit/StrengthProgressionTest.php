@@ -5,8 +5,6 @@ declare(strict_types=1);
 namespace Tests\Unit;
 
 use App\Garmin\StrengthProgression;
-use App\View\Dashboard\ChartBundle;
-use ReflectionMethod;
 use Tests\TestCase;
 
 /**
@@ -222,34 +220,5 @@ class StrengthProgressionTest extends TestCase
         $this->assertSame('Unclassified', StrengthProgression::label('UNKNOWN'));
         $this->assertSame('Triceps extension', StrengthProgression::label('TRICEPS_EXTENSION'));
         $this->assertSame('Squat', StrengthProgression::label('SQUAT'));
-    }
-
-    public function test_the_chart_stack_names_three_categories_and_folds_the_rest(): void
-    {
-        $model = $this->weekly([
-            $this->set($this->weeksAgo(1), 'UNKNOWN', 4),
-            $this->set($this->weeksAgo(1), 'UNKNOWN', 4),
-            $this->set($this->weeksAgo(1), 'UNKNOWN', 4),
-            $this->set($this->weeksAgo(1), 'UNKNOWN', 4),
-            $this->set($this->weeksAgo(1), 'FLYE', 8),
-            $this->set($this->weeksAgo(1), 'FLYE', 8),
-            $this->set($this->weeksAgo(1), 'SQUAT', 5),
-            $this->set($this->weeksAgo(1), 'SQUAT', 5),
-            $this->set($this->weeksAgo(1), 'ROW', 20),
-            $this->set($this->weeksAgo(1), 'SIT_UP', 15),
-        ]);
-
-        $reflected = new ReflectionMethod(ChartBundle::class, 'strengthProgressChart');
-        $reflected->setAccessible(true);
-        $chart = $reflected->invoke(app(ChartBundle::class), $model);
-
-        $this->assertSame($model['weeks'], $chart['weeks']);
-        $this->assertSame(
-            ['Unclassified', 'Flye', 'Squat', 'Other'],
-            array_column($chart['series'], 'label'),
-        );
-        $this->assertSame([false, false, false, true], array_column($chart['series'], 'other'));
-        // The fold is the element-wise sum of everything unnamed.
-        $this->assertSame([35, 0], end($chart['series'])['reps']);
     }
 }

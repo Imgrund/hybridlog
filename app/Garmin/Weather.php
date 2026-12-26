@@ -8,45 +8,43 @@ use Carbon\Carbon;
 use Illuminate\Support\Collection;
 
 /**
- * The conditions a night or a session happened in, and what the mirror's
+ * The conditions a day or a session happened in, and what the mirror's
  * own history says about them.
  *
- * Four numbers in this dashboard cannot be read honestly without the
- * weather. Deep sleep collapses on warm, humid nights, and the sleep card
- * alone calls that a bad night. Heart rate drifts upward in heat, so a
- * session at 30 C looks harder than the work was and the load model reads
- * it as fatigue. Sweat loss and the hydration goal are computed by Garmin
- * with a weather input the dashboard never saw. Daytime heat lifts resting
- * heart rate and baseline stress on its own.
+ * Three numbers in this dashboard cannot be read honestly without the
+ * weather. Heart rate drifts upward in heat, so a session at 30 C looks
+ * harder than the work was and the load model reads it as fatigue. The
+ * hydration goal is computed by Garmin with a weather input the dashboard
+ * never saw. Daytime heat lifts resting heart rate and lowers HRV on its
+ * own.
  *
  * Everything here is cut from the hourly rows at the moment it is asked
- * for. Nothing is stored: the windows move (a night is whenever the
- * athlete slept), the hours do not.
+ * for. Nothing is stored.
  *
  * What this class will not do is claim a cause. It reports what
- * co-occurred, next to how many nights or sessions that was read over,
- * and it stays silent below a window where the split would be noise. The
- * mirror held nine days when this was asked for; two warm nights are not
- * a finding.
+ * co-occurred, next to how many days or sessions that was read over, and
+ * it stays silent below a window where the split would be noise. The
+ * mirror held nine days when this was asked for; two warm days are not a
+ * finding.
  */
 class Weather
 {
     /**
-     * Nights and sessions needed before a warm/cool split is shown at all.
+     * Days and sessions needed before a warm/cool split is shown at all.
      *
-     * Fourteen nights is two of every weekday, so the split cannot be a
-     * single restless week; ten sessions is the smallest number where each
-     * half still holds five. Both are floors, not thresholds of
-     * significance, and the sample size travels with every claim so the
-     * reader can discount it themselves.
+     * Fourteen days is two of every weekday, so the split cannot be a
+     * single odd week; ten sessions is the smallest number where each half
+     * still holds five. Both are floors, not thresholds of significance,
+     * and the sample size travels with every claim so the reader can
+     * discount it themselves.
      */
-    public const MIN_NIGHTS = 14;
+    public const MIN_DAYS = 14;
 
     public const MIN_SESSIONS = 10;
 
     /**
-     * How far from the middle a night or a session has to sit before it is
-     * called out as an outlier. The warmest and coolest fifth of the
+     * How far from the middle a day has to sit before it is called out as
+     * an outlier. The warmest and coolest fifth of the
      * athlete's own history, so the mark stays rare as the history grows
      * and means the same thing in January as in July.
      */
@@ -54,9 +52,6 @@ class Weather
 
     /** Below this many hours a window is too thin to average. */
     private const MIN_WINDOW_HOURS = 2;
-
-    /** Days needed before the fluid split carries a number. */
-    public const MIN_DAYS = 14;
 
     /**
      * The duration band a session has to sit in to take part.
@@ -160,23 +155,6 @@ class Weather
         ];
     }
 
-    /**
-     * The conditions a night was slept in.
-     *
-     * The window is the sleep itself, start to end, not the calendar
-     * night: going to bed at 21:30 after a hot day is a different night
-     * from going to bed at 01:00 once the air has cooled, and the
-     * difference is exactly what this is meant to show.
-     */
-    public static function forNight(object $sleep, Collection $hours): ?array
-    {
-        if (empty($sleep->start_local) || empty($sleep->end_local)) {
-            return null;
-        }
-
-        return self::window($hours, $sleep->start_local, $sleep->end_local);
-    }
-
     /** The conditions a session was worked in, start over its duration. */
     public static function forSession(object $activity, Collection $hours): ?array
     {
@@ -188,7 +166,7 @@ class Weather
 
         /* From the top of the hour the session started in, and one hour
            is enough. A 45 minute session sits inside a single reading, so the
-           night's two-hour floor would drop every session there is, and an
+           day's two-hour floor would drop every session there is, and an
            hourly figure for an hourly session is the true resolution of
            the source rather than a compromise. */
         return self::window($hours, date('Y-m-d H:00:00', $start), $end, 1);
@@ -197,9 +175,8 @@ class Weather
     /**
      * The daytime a body carried, 08:00 to 20:00.
      *
-     * Not the calendar day: the overnight hours are the sleep window's
-     * business, and folding them in would cool every summer day by the
-     * night that followed it.
+     * Not the calendar day: folding the overnight hours in would cool every
+     * summer day by the night around it.
      */
     public static function forDay(string $date, Collection $hours): ?array
     {
@@ -207,26 +184,12 @@ class Weather
     }
 
     /**
-     * The hours of one date and the evening before it.
-     *
-     * Scanning all of them for every night would be a full pass over a
-     * quarter's weather per window, and a night never reaches further
-     * back than the previous evening anyway.
-     */
-    private static function around(Collection $byDate, string $date): Collection
-    {
-        $before = date('Y-m-d', strtotime($date.' -1 day'));
-
-        return collect($byDate->get($before, []))->concat($byDate->get($date, []));
-    }
-
-    /**
      * Where a value sits in the athlete's own history: 'high', 'low' or
      * null for the ordinary middle.
      *
      * Percentiles of the material at hand rather than a fixed degree
-     * count, because 19 C is a warm night in this mirror and an ordinary
-     * one four hundred kilometres south.
+     * count, because 24 C is a warm day in this mirror and an ordinary one
+     * four hundred kilometres south.
      *
      * @param  array<int, float>  $sample
      */
@@ -251,12 +214,12 @@ class Weather
      * halves.
      *
      * The blunt instrument on purpose. A correlation coefficient over
-     * three dozen nights invites a confidence the data has not earned,
-     * while "the warmer half of your nights and the cooler half, here is
-     * each average and how many nights it was" is a statement the reader
-     * can check against their own memory. The median split also survives
-     * the one 4 C night in April that would drag a regression line
-     * around by itself.
+     * three dozen days invites a confidence the data has not earned, while
+     * "the warmer half of your days and the cooler half, here is each
+     * average and how many days it was" is a statement the reader can
+     * check against their own memory. The median split also survives the
+     * one 4 C day in April that would drag a regression line around by
+     * itself.
      *
      * Returns null below the minimum sample, which is the honest answer
      * for a mirror that is a week old.
@@ -314,36 +277,6 @@ class Weather
     }
 
     /**
-     * Deep sleep on the athlete's warmer nights against their cooler ones.
-     *
-     * Dew point rather than temperature, because it is the number the
-     * body actually meets: 22 C at 40 % humidity still lets sweat
-     * evaporate, 22 C at 80 % does not, and above roughly 16 C dew point
-     * the cooling route the body uses to enter deep sleep is closed.
-     *
-     * @return array{contrast: array, unit: string}|null
-     */
-    public function deepSleepByDewpoint(Collection $sleep, Collection $hours): ?array
-    {
-        $byDate = $hours->groupBy('date');
-        $pairs = [];
-        foreach ($sleep as $night) {
-            if ($night->deep_s === null) {
-                continue;
-            }
-            $w = self::forNight($night, self::around($byDate, $night->date));
-            if ($w === null || $w['dewpoint'] === null) {
-                continue;
-            }
-            $pairs[] = [$w['dewpoint'], $night->deep_s / 60];
-        }
-
-        $contrast = self::contrast($pairs, self::MIN_NIGHTS);
-
-        return $contrast === null ? null : ['contrast' => $contrast, 'unit' => 'min'];
-    }
-
-    /**
      * What a warm day did to the morning after it.
      *
      * The point of this one is not the effect but the alibi. A resting
@@ -369,7 +302,7 @@ class Weather
         $variability = [];
 
         foreach ($byDay as $date => $day) {
-            $w = self::forDay($date, self::around($byDate, $date));
+            $w = self::forDay($date, $byDate->get($date, new Collection));
             if ($w === null || $w['apparent'] === null) {
                 continue;
             }
@@ -420,7 +353,7 @@ class Weather
             if ($date >= $today) {
                 continue;
             }
-            $w = self::forDay($date, self::around($byDate, $date));
+            $w = self::forDay($date, $byDate->get($date, new Collection));
             if ($w !== null && $w['apparent'] !== null) {
                 $history[] = $w['apparent'];
             }
@@ -429,7 +362,7 @@ class Weather
         $ahead = [];
         foreach (range(1, $days) as $offset) {
             $date = now()->addDays($offset)->toDateString();
-            $w = self::forDay($date, self::around($byDate, $date));
+            $w = self::forDay($date, $byDate->get($date, new Collection));
             if ($w === null || $w['apparent'] === null) {
                 continue;
             }
@@ -455,8 +388,7 @@ class Weather
      * promising has cost before.
      *
      * One reader is left since the nutrition cut took the hydration card
-     * with it: the outlook sentence, which says in the same breath that
-     * it stands on a forecast rather than on a measurement.
+     * with it: the outlook on the load tab.
      *
      * @return array{goal: ?array}|null
      */
@@ -465,7 +397,7 @@ class Weather
         $byDate = $hours->groupBy('date');
         $goal = [];
         foreach ($days as $day) {
-            $w = self::forDay($day->date, self::around($byDate, $day->date));
+            $w = self::forDay($day->date, $byDate->get($day->date, new Collection));
             if ($w === null || $w['apparent'] === null) {
                 continue;
             }
@@ -494,7 +426,7 @@ class Weather
      * not seem to reach these sessions, which is worth saying outright
      * instead of dressing a rounding difference up as an effect. The gym
      * is usually indoors as well, so the temperature outside is a proxy
-     * for the one in the room, and the card says that too.
+     * for the one in the room.
      *
      * @return array{contrast: array, unit: string, material: bool}|null
      */
@@ -509,7 +441,7 @@ class Weather
             if ($a->duration_s < self::SESSION_MIN_S || $a->duration_s > self::SESSION_MAX_S) {
                 continue;
             }
-            $w = self::forSession($a, self::around($byDate, $a->date));
+            $w = self::forSession($a, $byDate->get($a->date, new Collection));
             if ($w === null || $w['apparent'] === null) {
                 continue;
             }

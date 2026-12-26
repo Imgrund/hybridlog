@@ -53,8 +53,7 @@ class StrengthProgression
      * filtered, activity_date joined on).
      *
      * Totals, bests and the stagnation reading are computed inside the
-     * sliced window only, so they answer for the range the reader sees,
-     * like the KPI tiles of the neighbouring cards do.
+     * sliced window only, so they answer for the range the reader sees.
      *
      * @return array{
      *     weeks: array<int, string>,
@@ -139,9 +138,9 @@ class StrengthProgression
             }
         }
 
-        // Largest first, because the surface names only the biggest
-        // categories and folds the rest. Reps break ties, the key makes
-        // the order stable when even those agree.
+        // Largest first, because a reader looks for the movement they train
+        // most. Reps break ties, the key makes the order stable when even
+        // those agree.
         uasort($categories, fn (array $a, array $b) => [$b['sets'], array_sum($b['reps']), $a['key']]
             <=> [$a['sets'], array_sum($a['reps']), $b['key']]);
 
@@ -255,20 +254,65 @@ class StrengthProgression
     }
 
     /**
-     * The mirror's category vocabulary as words: Garmin's enum keys are
-     * data, not source strings, so they are humanised mechanically
-     * rather than fed through the translation catalogue one by one.
-     * Only UNKNOWN gets a real word, because "Unknown" on a card reads
-     * as an error where it actually means "the watch could not classify
+     * Garmin's name for a movement in the reader's language. One this list
+     * does not hold yet is humanised, so it reads in English rather than not
+     * at all. UNKNOWN gets a word of its own, because "Unknown" on a card
+     * reads as an error where it actually means "the watch could not classify
      * this movement".
      */
     public static function label(string $category): string
     {
-        if ($category === 'UNKNOWN') {
-            return __('Unclassified');
-        }
-
-        return ucfirst(strtolower(str_replace('_', ' ', $category)));
+        return match ($category) {
+            'UNKNOWN' => __('Unclassified'),
+            'BANDED_EXERCISES' => __('Banded exercises'),
+            'BATTLE_ROPE' => __('Battle rope'),
+            'BENCH_PRESS' => __('Bench press'),
+            'BIKE_OUTDOOR' => __('Bike outdoor'),
+            'CALF_RAISE' => __('Calf raise'),
+            'CARDIO' => __('Cardio'),
+            'CARRY' => __('Carry'),
+            'CHOP' => __('Chop'),
+            'CORE' => __('Core'),
+            'CRUNCH' => __('Crunch'),
+            'CURL' => __('Curl'),
+            'DEADLIFT' => __('Deadlift'),
+            'ELLIPTICAL' => __('Elliptical'),
+            'FLOOR_CLIMB' => __('Floor climb'),
+            'FLYE' => __('Flye'),
+            'HIP_RAISE' => __('Hip raise'),
+            'HIP_STABILITY' => __('Hip stability'),
+            'HIP_SWING' => __('Hip swing'),
+            'HYPEREXTENSION' => __('Hyperextension'),
+            'INDOOR_BIKE' => __('Indoor bike'),
+            'LADDER' => __('Ladder'),
+            'LATERAL_RAISE' => __('Lateral raise'),
+            'LEG_CURL' => __('Leg curl'),
+            'LEG_RAISE' => __('Leg raise'),
+            'LUNGE' => __('Lunge'),
+            'OLYMPIC_LIFT' => __('Olympic lift'),
+            'PLANK' => __('Plank'),
+            'PLYO' => __('Plyo'),
+            'PULL_UP' => __('Pull up'),
+            'PUSH_UP' => __('Push up'),
+            'ROW' => __('Row'),
+            'RUN' => __('Run'),
+            'RUN_INDOOR' => __('Run indoor'),
+            'SANDBAG' => __('Sandbag'),
+            'SHOULDER_PRESS' => __('Shoulder press'),
+            'SHOULDER_STABILITY' => __('Shoulder stability'),
+            'SHRUG' => __('Shrug'),
+            'SIT_UP' => __('Sit up'),
+            'SLED' => __('Sled'),
+            'SLEDGE_HAMMER' => __('Sledge hammer'),
+            'SQUAT' => __('Squat'),
+            'STAIR_STEPPER' => __('Stair stepper'),
+            'SUSPENSION' => __('Suspension'),
+            'TIRE' => __('Tire'),
+            'TOTAL_BODY' => __('Total body'),
+            'TRICEPS_EXTENSION' => __('Triceps extension'),
+            'WARM_UP' => __('Warm up'),
+            default => ucfirst(strtolower(str_replace('_', ' ', $category))),
+        };
     }
 
     /**

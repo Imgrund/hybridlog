@@ -134,8 +134,7 @@ class WeatherMirrorTest extends TestCase
         // well over the slack the split ignores.
         $this->actingAs($this->athlete())->get('/')
             ->assertStatus(200)
-            ->assertSee('Above an apparent 21.0 °C your pulse in circuit sessions sat 12 bpm higher, 140 against 128.')
-            ->assertSee('Median over 6 sessions against 6 sessions, 45 to 90 min sessions only.', false);
+            ->assertSeeInOrder(['HIIT pulse in the heat', '+12 bpm', 'median, 6 against 6 sessions, from 21.0 °C felt']);
     }
 
     public function test_a_heat_gap_inside_the_slack_is_reported_as_no_effect(): void
@@ -147,8 +146,8 @@ class WeatherMirrorTest extends TestCase
 
         $this->actingAs($this->athlete())->get('/')
             ->assertStatus(200)
-            ->assertSee('Heat has not reached your circuit sessions so far: 6 sessions above an apparent 21.0 °C and 6 sessions below it land within 2 bpm of each other.')
-            ->assertDontSee('bpm higher');
+            ->assertSeeInOrder(['HIIT pulse in the heat', 'no difference', 'median, 6 against 6 sessions'])
+            ->assertDontSee('+2 bpm');
     }
 
     public function test_a_hot_day_ahead_is_named_with_what_it_usually_costs(): void
@@ -156,7 +155,7 @@ class WeatherMirrorTest extends TestCase
         // Sixteen ordinary days behind and a scorcher the day after
         // tomorrow, seeded as forecast hours the way the fetcher writes
         // them. The page has to place it against the mirror's own year
-        // and carry the litre such days have cost.
+        // and carry the litres such days have cost.
         $this->seedCircuitSessionsAndDays();
         $hot = now()->addDays(2)->toDateString();
         $hours = [];
@@ -167,11 +166,10 @@ class WeatherMirrorTest extends TestCase
 
         $this->actingAs($this->athlete())->get('/')
             ->assertStatus(200)
-            ->assertSee('The day after sits in your warmest fifth, 37.0 °C felt and up to 37.0.')
-            ->assertSee('On days like that Garmin asked for 3,600 ml.');
+            ->assertSeeInOrder(['The day after', '37.0 °C felt', 'warmest fifth of your days · peak 37.0 °C · drinking goal then 3,600 ml']);
     }
 
-    public function test_an_ordinary_day_ahead_says_there_is_nothing_to_plan_around(): void
+    public function test_an_ordinary_day_ahead_is_left_to_the_weather_app(): void
     {
         $this->seedCircuitSessionsAndDays();
         $mild = now()->addDay()->toDateString();
@@ -183,8 +181,9 @@ class WeatherMirrorTest extends TestCase
 
         $this->actingAs($this->athlete())->get('/')
             ->assertStatus(200)
-            ->assertSee('Tomorrow 20.0 °C felt')
-            ->assertSee('Neither day stands out against your own year, so nothing here needs planning around.');
+            ->assertSee('HIIT pulse in the heat')
+            ->assertDontSee('20.0 °C felt')
+            ->assertDontSee('warmest fifth');
     }
 
     public function test_the_hrv_card_says_whether_heat_explains_a_bad_morning(): void
@@ -218,8 +217,8 @@ class WeatherMirrorTest extends TestCase
 
         $this->actingAs($this->athlete())->get('/')
             ->assertStatus(200)
-            ->assertSee('After a warm day your resting pulse ran 8 bpm higher and your HRV 12 ms lower.')
-            ->assertSee('read the morning after', false);
+            ->assertSeeInOrder(['Resting HR after warm days', '+8 bpm', 'median, 8 warm against 8 cool days'])
+            ->assertSeeInOrder(['HRV after warm days', '−12 ms', 'median, 8 warm against 8 cool days']);
     }
 
     public function test_a_mirror_where_heat_changes_nothing_says_so_on_the_hrv_card(): void
@@ -244,7 +243,6 @@ class WeatherMirrorTest extends TestCase
 
         $this->actingAs($this->athlete())->get('/')
             ->assertStatus(200)
-            ->assertSee('Heat does not show in your mornings: after a warm day your resting pulse and HRV land where they land after a cool one.')
-            ->assertSee('A poor morning after a hot day wants a different explanation.');
+            ->assertSeeInOrder(['Resting HR after warm days', 'no difference', 'HRV after warm days', 'no difference']);
     }
 }

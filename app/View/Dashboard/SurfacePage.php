@@ -8,28 +8,24 @@ use App\Garmin\FetchTrigger;
 use App\Garmin\GarminData;
 use App\Garmin\Insights;
 use App\Garmin\MuscleFreshness;
-use App\Garmin\NumberFormat;
 use App\Garmin\TrainingLoad;
 use App\Models\SymptomLog;
 use App\Models\User;
 use App\View\Heartbeat;
-use Carbon\Carbon;
 use Illuminate\Http\Request;
-use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
 
 /**
  * Assembles the complete view payload of the one dashboard page. The
  * controller stays thin; everything the page needs (verdict inputs,
- * areas and tabs, card details) is built here, on top of the chart
- * bundle the range switch also serves.
+ * areas and tabs) is built here, on top of the chart bundle the range
+ * switch also serves.
  */
 class SurfacePage
 {
     public function __construct(
         private GarminData $garmin,
-        private TrainingLoad $trainingLoad,
         private MuscleFreshness $muscleFreshness,
         private Insights $insights,
         private ChartBundle $charts,
@@ -37,20 +33,19 @@ class SurfacePage
 
     public function render(): View
     {
-        $data = $this->charts->cachedChartData(ChartBundle::DEFAULT_RANGE);
-        $dayRows = $data['dayRows'];
-        $sleep = $data['sleep'];
-        $hrv = $data['hrv'];
-        $pmc = $data['pmcFull'];
-        $latestHrv = $data['latestHrv'];
-        $sleepConsistency = $data['sleepConsistency'];
+        $rangeLimit = $this->charts->rangeLimit();
+        $range = $this->charts->openingRange($rangeLimit);
+        $rows = $this->charts->rows();
+        ['dayRows' => $dayRows, 'hrv' => $hrv, 'activities' => $activities] = $rows;
+        $sleep = $this->garmin->sleep(ChartBundle::MAX_RANGE_DAYS);
+        $latestHrv = $hrv->last();
+        $load = $this->charts->loadArea($range, $rows);
 
-        $sets = $this->garmin->strengthSets(90);
-        $trainingStatus = $this->garmin->trainingStatus(120);
-
-        $acwr = $this->trainingLoad->acwr($trainingStatus, $pmc['dailyLoad']);
         $systems = $this->insights->systems(
-            $dayRows, $sleep, $hrv, $latestHrv, $acwr, $sleepConsistency, $this->garmin->heartProfile()
+            $dayRows, $sleep, $hrv, $latestHrv,
+            // The ratio of the plate, so the heart system cannot quote another.
+            $load['ratio']['now'] ?? ['value' => null, 'source' => 'computed', 'acute' => null, 'chronic' => null],
+            $this->insights->sleepConsistency($sleep), $this->garmin->heartProfile()
         );
         // Early illness pattern: shown as a banner above the tabs and
         // hung into the body-map systems it is made of.
@@ -73,18 +68,9 @@ class SurfacePage
                 ]);
             }
         }
-        $freshness = $this->muscleFreshness->compute($sets, $data['activities']);
+        $freshness = $this->muscleFreshness->compute($this->garmin->strengthSets(90), $activities);
 
-        $lastDay = $dayRows->sortBy('date')->last();
-
-        // Second layer behind the cards that can honestly answer one more
-        // question. A null entry means the mirror has nothing beyond what
-        // the card already shows; that card then renders no expand
-        // affordance at all.
-        $details = [
-            'strengthSessions' => $this->strengthSessionsDetail($data['activities']),
-            'intensitySplit' => $this->intensitySplitDetail($dayRows),
-        ];
+        $lastDay = $dayRows->last();
 
         // Anchor of the metabolism system: the fitness-age gap.
         $fitnessAge = $this->garmin->fitnessAge();
@@ -99,20 +85,27 @@ class SurfacePage
             $fitnessAge, $bodyComp->last(), $lastDay, $dayRows
         );
 
-        $rangeLimit = $this->charts->rangeLimit();
-
         $payload = [
-            // The range switch fetches the same charts shape from
-            // dashboard.charts; the initial page carries the default window.
-            'range' => $this->charts->openingRange($rangeLimit),
+            // What the page itself is painted with; dashboard.charts answers
+            // with the same for any other window.
+            'range' => $range,
             'rangeOptions' => ChartBundle::RANGES,
             'rangeLimit' => $rangeLimit,
             'chartsUrl' => route('dashboard.charts'),
-            'charts' => $this->charts->surfaceCharts($data['charts']),
-            'i18n' => $this->charts->i18n(),
-            'bodymap' => [
-                'freshness' => $freshness['zones'],
-                'hasStrengthData' => $freshness['hasData'],
+            'cursor' => $load['cursor'] ?? null,
+            // What a readout says once it speaks about another day than the
+            // one the page was printed for.
+            'words' => [
+                'today' => __('Today'),
+                'none' => __('no session'),
+                'many' => trans_choice(':count session|:count sessions', 3, ['count' => ':count']),
+                'load' => __('Load'),
+                'fitness' => __('Fitness'),
+                'fatigue' => __('Fatigue'),
+                'form' => __('Form in the morning'),
+                'aerobic' => __('aerobic'),
+                'anaerobic' => __('anaerobic'),
+                'ratio' => TrainingLoad::acwrWords(),
             ],
         ];
 
@@ -120,15 +113,9 @@ class SurfacePage
 
         return view('dashboard', [
             'payload' => $payload,
-            'kpi' => $data['kpi'],
-            'meta' => $data['meta'],
-            'details' => $details,
+            'load' => $load,
             'tabs' => $layout['tabs'],
             'rangeAware' => $layout['rangeAware'],
-            // Sits under the sleep and training charts, never on a card of
-            // its own: the heat is only worth reading beside the metric it
-            // might explain.
-            'weatherInsight' => $data['weatherInsight'],
             'systems' => $systems,
             'illness' => $illness,
             'illnessSymptomLine' => $illnessSymptomLine,
@@ -136,16 +123,8 @@ class SurfacePage
             // What the volume lens paints its ramp against, and the
             // reported complaints the map overlays on the zones.
             'volumeCeiling' => $freshness['volumeCeiling'] ?? [],
+            'muscleTimeline' => $freshness['timeline'],
             'symptomZones' => SymptomLog::byZone(auth()->user()),
-            'acwr' => $acwr,
-            // One vocabulary for the ratio, kept beside the thresholds it
-            // describes (see TrainingLoad::acwrWords): the load gauge and
-            // the morning briefing print the same words.
-            'acwrWord' => TrainingLoad::acwrWords()[$acwrStatus = TrainingLoad::acwrStatus($acwr['value'])],
-            'acwrStamp' => [
-                'good' => 'good', 'warning' => 'warning', 'critical' => 'critical',
-                'detraining' => 'neutral', 'unknown' => 'neutral',
-            ][$acwrStatus],
             // The pulse the drawn heart beats to, resolved once here so
             // the organ in the body map beats to the same reading the
             // HRV card prints.
@@ -155,10 +134,6 @@ class SurfacePage
                 $latestHrv?->baseline_balanced_upper,
                 $lastDay->resting_hr ?? null,
             ),
-            // Same pattern for the progression card: any set on record
-            // keeps the card, an empty display window words itself.
-            'strengthProgression' => $data['strengthProgression'],
-            'strengthSetsTotal' => $data['strengthSetsTotal'],
             'isDemo' => $this->garmin->isDemo(),
             // Two neighbouring facts that are not the same one: isDemo asks
             // the mirror whether its newest rows were seeded, demoMode asks
@@ -182,7 +157,7 @@ class SurfacePage
             // strip rather than a card: it qualifies everything on the
             // page, so it belongs above all of it and below none of it.
             'dataQuality' => app(DataQuality::class)->evaluate(
-                $dayRows, $data['activities'], $dataStatus, $watchSyncedAt
+                $dayRows, $activities, $dataStatus, $watchSyncedAt
             ),
             'aiConnected' => self::aiConnected(auth()->user()),
         ]);
@@ -238,99 +213,5 @@ class SurfacePage
             || DB::table('oauth_refresh_tokens')
                 ->whereIn('access_token_id', $tokens->clone()->select('id'))
                 ->where('revoked', false)->where('expires_at', '>', now())->exists();
-    }
-
-    /**
-     * The sessions behind the weekly strength-load bars, newest week
-     * first: the card aggregates per week, so a bar's composition is
-     * exactly what it cannot show. Fixed window of the current and the
-     * three previous ISO weeks, independent of the chart range; only
-     * load-bearing sessions appear, mirroring the chart's own filter.
-     *
-     * @return array<int, array{label: string, sum: string, sessions: array}>|null
-     */
-    private function strengthSessionsDetail(Collection $activities): ?array
-    {
-        $strengthTypes = ['hiit', 'strength_training', 'indoor_cardio', 'fitness_equipment'];
-        $typeWords = [
-            'hiit' => __('HIIT'),
-            'strength_training' => __('Strength'),
-            'indoor_cardio' => __('Cardio'),
-            'fitness_equipment' => __('Machines'),
-        ];
-        $since = now()->startOfWeek()->subWeeks(3)->toDateString();
-        $currentWeek = now()->format('o-\WW');
-
-        $weeks = [];
-        foreach ($activities as $a) {
-            if (! $a->training_load || ! $a->date || $a->date < $since || ! in_array($a->type_key, $strengthTypes, true)) {
-                continue;
-            }
-            // Round per session, then sum. Summing the raw floats and
-            // rounding once at the end reads a week as 681 while the four
-            // rows printed under it add up to 682, and this panel exists
-            // precisely to show the sessions behind the number.
-            $load = (int) round($a->training_load);
-            $key = date('o-\WW', strtotime($a->date));
-            $weeks[$key]['sum'] = ($weeks[$key]['sum'] ?? 0) + $load;
-            $weeks[$key]['sessions'][] = [
-                'date' => Carbon::parse($a->date)->isoFormat(__('dd DD/MM')),
-                'type' => $typeWords[$a->type_key] ?? $a->type_key,
-                'duration' => $a->duration_s ? round($a->duration_s / 60).' min' : '–',
-                'load' => NumberFormat::format($load, 0),
-                'hr' => $a->avg_hr !== null ? (string) $a->avg_hr : '–',
-            ];
-        }
-        if ($weeks === []) {
-            return null;
-        }
-        krsort($weeks);
-
-        return collect($weeks)
-            ->map(fn (array $week, string $key) => [
-                'label' => __('Week :week', ['week' => (int) substr($key, 6)]).($key === $currentWeek ? ' '.__('(running)') : ''),
-                'sum' => NumberFormat::format($week['sum'], 0),
-                'sessions' => array_reverse($week['sessions']),
-            ])
-            ->values()
-            ->all();
-    }
-
-    /**
-     * Moderate versus vigorous minutes per week: the chart's WHO-weighted
-     * sum (vigorous counts double) hides the composition, and for a
-     * polarised plan the mix is the actionable part. Same fixed
-     * four-ISO-week window as the sessions detail.
-     *
-     * @return array<int, array{label: string, moderate: int, vigorous: int, weighted: int}>|null
-     */
-    private function intensitySplitDetail(Collection $days): ?array
-    {
-        $since = now()->startOfWeek()->subWeeks(3)->toDateString();
-        $currentWeek = now()->format('o-\WW');
-
-        $weeks = [];
-        foreach ($days as $d) {
-            if ($d->date < $since) {
-                continue;
-            }
-            $key = date('o-\WW', strtotime($d->date));
-            $weeks[$key]['moderate'] = ($weeks[$key]['moderate'] ?? 0) + (int) ($d->intensity_moderate_min ?? 0);
-            $weeks[$key]['vigorous'] = ($weeks[$key]['vigorous'] ?? 0) + (int) ($d->intensity_vigorous_min ?? 0);
-        }
-        if ($weeks === []) {
-            return null;
-        }
-        krsort($weeks);
-
-        return collect($weeks)
-            ->map(fn (array $week, string $key) => [
-                'label' => __('Week :week', ['week' => (int) substr($key, 6)]).($key === $currentWeek ? ' '.__('(running)') : ''),
-                'moderate' => $week['moderate'],
-                'vigorous' => $week['vigorous'],
-                'weighted' => $week['moderate'] + 2 * $week['vigorous'],
-            ])
-            ->values()
-            ->all();
     }
 }

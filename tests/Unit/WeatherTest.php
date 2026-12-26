@@ -93,32 +93,6 @@ class WeatherTest extends TestCase
         $this->assertSame(4.4, $window['precipitation']);
     }
 
-    public function test_a_night_is_read_over_the_sleep_itself_not_the_calendar_night(): void
-    {
-        // Bed at 23:00, up at 06:00. The hot afternoon before must not
-        // reach into it.
-        $hours = $this->hours('2026-07-19', 30.0)
-            ->merge($this->hours('2026-07-20', 15.0));
-        $night = (object) [
-            'date' => '2026-07-20',
-            'start_local' => '2026-07-19 23:00:00',
-            'end_local' => '2026-07-20 06:00:00',
-        ];
-
-        $window = Weather::forNight($night, $hours);
-
-        $this->assertSame(7, $window['hours']);
-        // One hour of the 19th at 30 C, six of the 20th at 15 C.
-        $this->assertSame(17.1, $window['temperature']);
-    }
-
-    public function test_a_night_without_a_recorded_window_has_no_weather(): void
-    {
-        $night = (object) ['date' => '2026-07-20', 'start_local' => null, 'end_local' => null];
-
-        $this->assertNull(Weather::forNight($night, $this->hours('2026-07-20')));
-    }
-
     public function test_a_session_shorter_than_an_hour_still_gets_its_hour(): void
     {
         $hours = $this->hours('2026-07-20', 12.0, [18 => ['temperature_c' => 29.0, 'apparent_c' => 31.0]]);
@@ -190,34 +164,6 @@ class WeatherTest extends TestCase
         $pairs = array_fill(0, 14, [12.0, 80.0]);
 
         $this->assertNull(Weather::contrast($pairs, 14));
-    }
-
-    public function test_deep_sleep_is_only_split_once_enough_nights_carry_weather(): void
-    {
-        $weather = new Weather(Mockery::mock(GarminData::class));
-        $hours = new Collection;
-        $sleep = new Collection;
-        foreach (range(1, 20) as $i) {
-            $date = sprintf('2026-07-%02d', $i);
-            // Odd nights muggy and short on deep sleep, even nights dry.
-            // The window stays inside its own date so each night reads
-            // the hours meant for it and not the neighbouring night's.
-            $muggy = $i % 2 === 1;
-            $hours = $hours->merge($this->hours($date, $muggy ? 24.0 : 14.0));
-            $sleep->push((object) [
-                'date' => $date,
-                'start_local' => $date.' 00:30:00',
-                'end_local' => $date.' 06:00:00',
-                'deep_s' => ($muggy ? 45 : 90) * 60,
-            ]);
-        }
-
-        $result = $weather->deepSleepByDewpoint($sleep, $hours->keyBy('ts_local'));
-
-        $this->assertSame('min', $result['unit']);
-        $this->assertSame(45.0, $result['contrast']['warm']);
-        $this->assertSame(90.0, $result['contrast']['cool']);
-        $this->assertSame(20, $result['contrast']['warmN'] + $result['contrast']['coolN']);
     }
 
     /** @param  array<string, mixed>  $extra */

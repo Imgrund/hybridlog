@@ -35,16 +35,29 @@
             </section>
         @endif
 
-        <div class="mt-6" data-chart-region x-data="dashTabs({{ \Illuminate\Support\Js::from(array_column($tabs, 'id')) }})"
+        <div data-chart-region x-data="dashTabs({{ \Illuminate\Support\Js::from(array_column($tabs, 'id')) }})"
              {{-- Strings, not a boolean: Alpine drops an attribute whose bound
                   value is false, and the stylesheet needs it present to match. --}}
              x-bind:data-range-aware="{{ \Illuminate\Support\Js::from($rangeAware) }}.includes(active) ? 'true' : 'false'"
              x-on:hashchange.window="syncHash()">
             @include('partials.tabbar')
 
-        @include('partials.area-koerperkarte')
+            @include('partials.area-koerperkarte')
 
-        @include('partials.area-belastung')
+            @include('partials.area-belastung')
+
+            {{-- The panels are cloaked until Alpine has decided which one is
+                 open. That decision needs nothing from the bundle, so it is
+                 made here as well: the page paints with its content while
+                 the scripts are still on their way. --}}
+            <script>
+                (function (tabs) {
+                    var wanted = [location.hash.slice(1), localStorage.getItem('dashboard.activeTab')];
+                    var open = wanted.find(function (tab) { return tabs.includes(tab); }) || tabs[0];
+                    document.getElementById('panel-' + open).removeAttribute('x-cloak');
+                    document.getElementById('tab-' + open).setAttribute('aria-selected', 'true');
+                })({{ \Illuminate\Support\Js::from(array_column($tabs, 'id')) }});
+            </script>
         </div>
 
         @include('partials.methodology')

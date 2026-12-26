@@ -14,7 +14,7 @@ namespace App\View;
  * like a metronome. That is the direction the number moves in too, so the
  * picture and the figure cannot disagree.
  *
- * It lives here rather than in the scene that draws it (body3d.js)
+ * It lives here rather than in the scene that draws it (body3d/heart.js)
  * because the drawing must not disagree with the printed number: the page
  * resolves it once beside the HRV card's reading and hands the stage two
  * data attributes, so the organ beats to the measurement the card shows.

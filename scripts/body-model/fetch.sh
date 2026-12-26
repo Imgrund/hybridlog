@@ -1,44 +1,32 @@
 #!/bin/zsh
-# Pull only the parts the zones actually need, eight at a time.
-set -u
+# The structures zones.py names, eight at a time, into build/source.
+set -eu
 cd "$(dirname "$0")"
-DATA=https://raw.githubusercontent.com/Kevin-Mattheus-Moerman/BodyParts3D/main/assets/BodyParts3D_data
-BASE=$DATA/stl
-mkdir -p stl
+REPO=Kevin-Mattheus-Moerman/BodyParts3D
+# One commit of it, so that the figure cannot change behind our back.
+COMMIT=2c83c698788cff57f6317bddcf712e7acfbea7d8
+DATA=https://raw.githubusercontent.com/$REPO/$COMMIT/assets/BodyParts3D_data
+LIST="https://api.github.com/repos/$REPO/contents/assets/BodyParts3D_data/stl?per_page=1000&ref=$COMMIT"
+mkdir -p build/source
+cd build/source
 
 # The two indexes zones.py resolves against: every structure the dataset
-# names, and every one it actually ships an STL for. Neither is committed
-# (they are the source's, not ours), so they are fetched on demand like the
-# meshes. Both are small, and skipped when they are already here.
-#
-# The second one is not a file in the repository, it is the repository: the
-# sizes come from the tree listing, which is also how the fetch below knows
-# a structure exists before asking for 76 MB of it.
-[ -s parts_list.txt ] || curl -sfL "$DATA/parts_list_e.txt" -o parts_list.txt || exit 1
-[ -s stl_list.tsv ] || curl -sfL \
-    "https://api.github.com/repos/Kevin-Mattheus-Moerman/BodyParts3D/contents/assets/BodyParts3D_data/stl?per_page=1000" \
-    | python3 -c "
+# names, and every one it ships a mesh for. The second is not a file in that
+# repository, it is the repository: its directory listing.
+[ -s parts_list.txt ] || curl -sfL "$DATA/parts_list_e.txt" -o parts_list.txt
+[ -s stl_list.tsv ] || curl -sfL "$LIST" | python3 -c "
 import json, sys
-rows = sorted((f['name'], f['size']) for f in json.load(sys.stdin) if f['name'].endswith('.stl'))
+rows = sorted((file['name'], file['size']) for file in json.load(sys.stdin) if file['name'].endswith('.stl'))
 assert rows, 'empty file list'
-sys.stdout.write(''.join(f'{n}\t{s}\n' for n, s in rows))
-" > stl_list.tsv || { rm -f stl_list.tsv; echo 'could not build stl_list.tsv'; exit 1; }
+sys.stdout.writelines(f'{name}\t{size}\n' for name, size in rows)
+" > stl_list.tsv || { rm -f stl_list.tsv; echo 'no list of the meshes' >&2; exit 1; }
 
-python3 -c "
-import zones
-z, _, _ = zones.resolve()
-for zone, ids in z.items():
-    for i in ids:
-        print(f'{zone}\t{i}')
-" > selection.tsv || exit 1
+wanted=(${(f)"$(python3 ../../zones.py)"})
+missing=()
+for structure in $wanted; do [ -s "$structure.stl" ] || missing+=$structure; done
+# To a temporary name first: an interrupted download must not look finished.
+[ $#missing -eq 0 ] || print -l $missing | xargs -P 8 -I{} sh -c \
+    'curl -sfL -o "$2.part" "$1/stl/$2.stl" && mv "$2.part" "$2.stl"' _ "$DATA" {} || true
 
-cut -f2 selection.tsv | while read id; do
-    [ -s "stl/$id.stl" ] && continue
-    echo "$id"
-done | xargs -P 8 -I{} curl -sfL -o "stl/{}.stl" "$BASE/{}.stl"
-
-want=$(wc -l < selection.tsv)
-have=$(ls stl/*.stl 2>/dev/null | wc -l)
-echo "geladen: $have / $want"
-[ "$have" -eq "$want" ] || { echo "FEHLEND:"; cut -f2 selection.tsv | while read id; do [ -s "stl/$id.stl" ] || echo "  $id"; done; exit 1; }
-du -sh stl
+for structure in $wanted; do [ -s "$structure.stl" ] || { echo "missing: $structure" >&2; exit 1; }; done
+echo "$#wanted structures, $(du -shL . | cut -f1)"

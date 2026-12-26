@@ -31,10 +31,9 @@ Thumbs.db
 /fetcher/.tokens
 __pycache__/
 
-# Scratch of the body-model build: the 427 MB of source STL it fetches on
-# demand, the lists it fetches them from, and every intermediate between
-# the raw dump and the file that ships. Only the last of those is committed,
-# as resources/models/body-zones.glb.
+# What the body-model build left beside its scripts before it got a folder of
+# its own, which scripts/body-model/.gitignore covers. A working copy that ran
+# the old one still holds some 460 MB of it.
 /scripts/body-model/stl/
 /scripts/body-model/parts_list.txt
 /scripts/body-model/stl_list.tsv

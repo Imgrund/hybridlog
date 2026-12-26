@@ -8,8 +8,9 @@ use Tests\TestCase;
 
 /**
  * English is the source language: every user-facing string sits inline in
- * `__()`, `trans_choice()` or the JS helper `T()`, and `lang/de.json` is
- * the German translation of exactly those strings.
+ * `__()` or `trans_choice()`, and `lang/de.json` is the German translation
+ * of exactly those strings. The scripts hold no words of their own: what
+ * they print reaches them through the page.
  *
  * This test keeps the two sides honest in both directions. A new string
  * without its German line would silently ship English text to a German
@@ -20,32 +21,7 @@ use Tests\TestCase;
 class TranslationCoverageTest extends TestCase
 {
     /** Where user-facing strings may live. */
-    private const ROOTS = ['app', 'resources/views', 'resources/js', 'routes', 'config', 'database'];
-
-    /**
-     * Strings the scanner cannot see because they are not written inside
-     * a call: two lookup tables in `resources/js/app.js` hold their
-     * labels as plain literals and pass them through `T()` at draw time
-     * (`OVERLAY_SERIES`, the chart overlay labels and axis titles, and
-     * `TE_STEPS`, the six Firstbeat training-effect steps). They are
-     * translated like any other string, so the German file must carry
-     * them; they just cannot be found by reading the call sites.
-     */
-    private const RUNTIME_ONLY = [
-        'ATL',
-        'CTL',
-        'HRV, 7-day mean',
-        'HRV, ms',
-        'Intensity minutes',
-        'Minutes',
-        'Resting heart rate, bpm',
-        'no effect',
-        'minor',
-        'maintaining',
-        'improving',
-        'highly improving',
-        'overreaching',
-    ];
+    private const ROOTS = ['app', 'resources/views', 'routes', 'config', 'database'];
 
     /**
      * Every source string, mapped to the files it appears in.
@@ -54,10 +30,9 @@ class TranslationCoverageTest extends TestCase
      */
     private function sourceStrings(): array
     {
-        // __('…') / trans_choice('…') in PHP and Blade, T('…') in JS.
-        // The lookbehind keeps `$this->__(` and identifiers ending in
-        // T out of the match.
-        $pattern = '/(?<![\w$>])(?:__|T|trans_choice)\(\s*'
+        // __('…') / trans_choice('…') in PHP and Blade. The lookbehind
+        // keeps `$this->__(` out of the match.
+        $pattern = '/(?<![\w$>])(?:__|trans_choice)\(\s*'
             ."(?:'((?:[^'\\\\]|\\\\.)*)'|\"((?:[^\"\\\\]|\\\\.)*)\")/s";
 
         $found = [];
@@ -67,7 +42,7 @@ class TranslationCoverageTest extends TestCase
 
             foreach (new \RecursiveIteratorIterator($directory) as $file) {
                 /** @var \SplFileInfo $file */
-                if (! in_array($file->getExtension(), ['php', 'js'], true)) {
+                if ($file->getExtension() !== 'php') {
                     continue;
                 }
 
@@ -118,21 +93,12 @@ class TranslationCoverageTest extends TestCase
 
         $stale = [];
         foreach (array_keys($this->german()) as $key) {
-            if (! isset($found[$key]) && ! in_array($key, self::RUNTIME_ONLY, true)) {
+            if (! isset($found[$key])) {
                 $stale[] = $key;
             }
         }
 
         $this->assertSame([], $stale, "German lines without a source string:\n".implode("\n", $stale));
-    }
-
-    public function test_the_runtime_only_strings_are_still_translated(): void
-    {
-        $german = $this->german();
-
-        foreach (self::RUNTIME_ONLY as $key) {
-            $this->assertArrayHasKey($key, $german, "Runtime-only string missing from lang/de.json: {$key}");
-        }
     }
 
     public function test_no_german_line_is_empty(): void

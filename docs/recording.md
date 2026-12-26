@@ -96,10 +96,10 @@ handed the pair on the command line rather than looking it up, because
 the role it connects as has no rights in the schema the profiles live
 in.
 
-The dashboard says three things with it, in the load area: what warm
-nights went with in deep sleep, what heat did to the pulse in circuit
-sessions, and what a hot day ahead has cost before. All three compare
-your own nights and sessions against each other rather than against a
+The dashboard says three things with it, in the load area: where resting
+heart rate and HRV stood after warm days, what heat did to the pulse in
+circuit sessions, and what a hot day ahead has cost before. All three
+compare your own days and sessions against each other rather than against a
 population, and all three read the sky outside: a bedroom that is cooled
 or a session that ran indoors breaks the chain without saying so.
 Everything past those three is the chat's. `query-health-data` reads

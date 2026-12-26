@@ -106,9 +106,11 @@ class DataQuality
     /**
      * The mirror's own last successful read. It reuses the verdict the
      * header already carries rather than re-deriving one: two places
-     * deciding what "stale" means is how they end up disagreeing.
+     * deciding what "stale" means is how they end up disagreeing. The
+     * reason stays with the header too, which prints it as soon as there
+     * is something to do about it.
      *
-     * @return array{gap: bool, label: string, detail: string|null}
+     * @return array{gap: bool, label: string, detail: null}
      */
     private function fetch(DataStatus $status): array
     {
@@ -119,7 +121,7 @@ class DataQuality
             'label' => $at === null
                 ? __('No fetch yet')
                 : __('Fetched :label', ['label' => $at->isToday() ? $at->format('H:i') : $at->isoFormat(__('MMM D, HH:mm'))]),
-            'detail' => $status->hint,
+            'detail' => null,
         ];
     }
 

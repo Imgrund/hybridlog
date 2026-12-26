@@ -77,6 +77,7 @@ class Insights
         $lastDay = $days->sortBy('date')->last();
         $lastSleep = $sleep->sortBy('date')->last();
         $fmt = fn (?float $v, int $dec = 0) => $v === null ? '–' : NumberFormat::format($v, $dec);
+        $span = fn (int|float|string $low, int|float|string $high): string => __(':low to :high', ['low' => $low, 'high' => $high]);
 
         // ---- Heart: RHR vs. its own 28d baseline, VO2max 28d trend
         // Without today's provisional reading, where one is recognisable:
@@ -91,15 +92,15 @@ class Insights
         $rhrDelta = ($rhr7 !== null && $rhr28 !== null) ? round($rhr7 - $rhr28, 1) : null;
 
         $status = 'good';
-        $recommendation = __('Cardiovascular side is in the green. Keep the zone 2 volume, one threshold session a week is enough.');
+        $recommendation = __('Keep the zone 2 volume, one threshold session a week');
         if ($rhrDelta !== null && $rhrDelta >= 5) {
             $status = 'critical';
-            $recommendation = __('Resting heart rate clearly above your baseline: no hard training today, watch for signs of infection or overreaching.');
+            $recommendation = __('Take the intensity out, watch for signs of infection');
         } elseif (($rhrDelta !== null && $rhrDelta >= 2.5) || ($vo2Delta !== null && $vo2Delta <= -1.0)) {
             $status = 'warning';
             $recommendation = $vo2Delta !== null && $vo2Delta <= -1.0
-                ? __('VO2max trend is falling: plan more low-intensity running volume and run the hard sessions with a chest strap.')
-                : __('Resting heart rate slightly raised: keep the intensity moderate today and prioritise sleep.');
+                ? __('More easy running, hard sessions with a chest strap')
+                : __('Moderate intensity, sleep first');
         }
         // Threshold pace from Garmin's m/s value, formatted mm:ss per km.
         $lthrPace = null;
@@ -119,7 +120,7 @@ class Insights
                 ($lastDay->resting_hr ?? null) !== null
                     ? ['label' => __('Resting heart rate today'), 'value' => $lastDay->resting_hr.' bpm'] : null,
                 ($lastDay->min_hr ?? null) !== null && ($lastDay->max_hr ?? null) !== null
-                    ? ['label' => __('Range today'), 'value' => $lastDay->min_hr.'–'.$lastDay->max_hr.' bpm'] : null,
+                    ? ['label' => __('Range today'), 'value' => $span($lastDay->min_hr, $lastDay->max_hr).' bpm'] : null,
                 $rhr7 !== null
                     ? ['label' => __('Ø 7 days / baseline 28'), 'value' => round($rhr7).' / '.($rhr28 !== null ? round($rhr28) : '–').' bpm'] : null,
                 ($heartProfile->lthr_bpm ?? null) !== null
@@ -144,15 +145,15 @@ class Insights
         $sd = $sleepConsistency['bedtimeSdMin'];
         $score7 = $sleepConsistency['avgScore'];
         $status = 'good';
-        $recommendation = __('Sleep window is stable. Keep it exactly like this, regularity is your strongest longevity lever in sleep.');
+        $recommendation = __('Keep the sleep window as it is');
         if ($sd !== null && $sd > 60) {
             $status = 'serious';
-            $recommendation = __('Your bedtime varies by ±:minutes minutes. A fixed window (say 22:30 to 23:00) buys you more than any sleep-score tuning.', ['minutes' => $sd]);
+            $recommendation = __('Fixed bedtime, say 22:30 to 23:00');
         } elseif (($sd !== null && $sd > 35) || ($score7 !== null && $score7 < 65)) {
             $status = 'warning';
             $recommendation = $sd !== null && $sd > 35
-                ? __('Bedtime varies by ±:minutes minutes: try a constant window for the next 7 nights.', ['minutes' => $sd])
-                : __('This week\'s sleep score is weak: look at the evening routine (late training, alcohol, screen time).');
+                ? __('Same bedtime for the next 7 nights')
+                : __('Check the evening: late training, alcohol, screens');
         }
         $phases = null;
         if (($lastSleep->deep_s ?? null) !== null || ($lastSleep->rem_s ?? null) !== null) {
@@ -182,13 +183,13 @@ class Insights
         $resp28 = $this->windowAvg($sleep, 'respiration_avg', 28);
         $respDelta = ($resp7 !== null && $resp28 !== null) ? round($resp7 - $resp28, 1) : null;
         $status = 'good';
-        $recommendation = __('Nightly breathing rate is unremarkable.');
+        $recommendation = __('Nothing to do');
         if ($respDelta !== null && $respDelta >= 2.5) {
             $status = 'serious';
-            $recommendation = __('Breathing rate clearly above baseline, an early marker of infection: back off the load and keep watching.');
+            $recommendation = __('Take load out, watch for signs of infection');
         } elseif ($respDelta !== null && $respDelta >= 1.5) {
             $status = 'warning';
-            $recommendation = __('Breathing rate slightly raised: listen closely today to how the training feels.');
+            $recommendation = __('Go by feel in training');
         }
         // Nightly pulse ox rides on the same panel. The columns stay null
         // (or absent on an unmigrated mirror) while the watch sensor is
@@ -212,7 +213,7 @@ class Insights
             'facts' => array_values(array_filter([
                 ($lastSleep->respiration_avg ?? null) !== null
                     ? ['label' => __('Last night'), 'value' => $fmt((float) $lastSleep->respiration_avg, 1).' brpm'
-                        .(($lastSleep->respiration_lowest ?? null) !== null ? ' ('.$fmt((float) $lastSleep->respiration_lowest, 0).'–'.$fmt((float) $lastSleep->respiration_highest, 0).')' : '')] : null,
+                        .(($lastSleep->respiration_lowest ?? null) !== null ? ' ('.$span($fmt((float) $lastSleep->respiration_lowest), $fmt((float) $lastSleep->respiration_highest)).')' : '')] : null,
                 $resp28 !== null
                     ? ['label' => __('Baseline, 28 nights'), 'value' => $fmt($resp28, 1).' brpm'] : null,
                 $respDelta !== null
@@ -220,7 +221,7 @@ class Insights
                 $spo2Fact,
             ])),
             'help' => $lastSpo2 === null
-                ? __('SpO2 is missing: the pulse oximeter is switched off on the watch. Turn it on under Settings → Health & Wellness → Pulse Ox → During Sleep (the path varies slightly by model).')
+                ? __('The pulse oximeter is off. Switch it on at the watch: Settings → Health & Wellness → Pulse Ox → During Sleep')
                 : null,
         ];
 
@@ -233,20 +234,20 @@ class Insights
         $acwrState = TrainingLoad::acwrStatus($acwrVal);
 
         $status = 'good';
-        $recommendation = __('HRV inside your own normal band and load in the green corridor: ready for hard sessions.');
+        $recommendation = __('No limit from the recovery side');
         if ($hrvStatus === 'LOW' || $hrvStatus === 'POOR') {
             $status = 'critical';
-            $recommendation = __('HRV clearly below your normal band: 2 to 3 days of deload (zone 1/2, sleep, no metcon), then look again.');
+            $recommendation = __('2 to 3 easy days in zone 1 to 2, then look again');
         } elseif ($hrvStatus === 'UNBALANCED' || $acwrState === 'critical') {
             $status = $acwrState === 'critical' ? 'serious' : 'warning';
             $recommendation = $acwrState === 'critical'
-                ? __('Acute load :ratio times your chronic load: injury-risk territory, take volume out this week.', ['ratio' => NumberFormat::format((float) $acwrVal, 2)])
-                : __('HRV is off your baseline (overshooting counts too): cap the intensity for a day.');
+                ? __('Take volume out this week')
+                : __('Cap the intensity for a day');
         } elseif ($acwrState === 'warning') {
             $status = 'warning';
-            $recommendation = __('Load is rising along the upper edge (ACWR above 1.3): plan the next hard session deliberately.');
+            $recommendation = __('Place the next hard session deliberately');
         } elseif ($acwrState === 'detraining') {
-            $recommendation = __('Load is below your usual level: a good moment for a progressive block.');
+            $recommendation = __('Room for a progressive block');
         }
         $systems['core'] = [
             'label' => __('Autonomic recovery (HRV)'),
@@ -259,9 +260,9 @@ class Insights
                 ($latestHrv->last_night_avg ?? null) !== null
                     ? ['label' => __('Last night'), 'value' => round((float) $latestHrv->last_night_avg).' ms'] : null,
                 $bandLow !== null && $bandUp !== null
-                    ? ['label' => __('Normal band'), 'value' => round($bandLow).'–'.round($bandUp).' ms · '.($hrvStatus ?? '–')] : null,
+                    ? ['label' => __('Normal band'), 'value' => implode(' · ', array_filter([$span(round($bandLow), round($bandUp)).' ms', $this->hrvWord($hrvStatus)]))] : null,
                 ($lastDay->bb_low ?? null) !== null && ($lastDay->bb_high ?? null) !== null
-                    ? ['label' => __('Body Battery today'), 'value' => $lastDay->bb_low.'–'.$lastDay->bb_high] : null,
+                    ? ['label' => __('Body Battery today'), 'value' => $span($lastDay->bb_low, $lastDay->bb_high)] : null,
                 ($lastDay->stress_avg ?? null) !== null
                     ? ['label' => __('Stress today'), 'value' => 'Ø '.$lastDay->stress_avg.($lastDay->stress_max !== null ? ' · max '.$lastDay->stress_max : '')] : null,
                 $acwrVal !== null
@@ -270,6 +271,17 @@ class Insights
         ];
 
         return $systems;
+    }
+
+    /** Garmin's verdict on the HRV in words; null while it still gathers a baseline. */
+    private function hrvWord(?string $status): ?string
+    {
+        return match ($status) {
+            'BALANCED' => __('balanced'),
+            'UNBALANCED' => __('off balance'),
+            'LOW', 'POOR' => __('below the band'),
+            default => null,
+        };
     }
 
     /**
@@ -284,13 +296,13 @@ class Insights
         $gap = ($chrono !== null && $fit !== null) ? round($fit - $chrono, 1) : null;
 
         $status = 'good';
-        $recommendation = __('Fitness age below your chronological age: the single strongest longevity marker is in good shape.');
+        $recommendation = __('Keep volume and weight steady');
         if ($gap !== null && $gap > 4) {
             $status = 'serious';
-            $recommendation = __('Fitness age clearly above your chronological age: VO2max work (zone 2 plus one interval session) is the most effective lever.');
+            $recommendation = __('VO2max work: zone 2 plus one interval session');
         } elseif ($gap !== null && $gap > 0) {
             $status = 'warning';
-            $recommendation = __('Fitness age slightly above your chronological age: raise the endurance volume and keep your weight steady.');
+            $recommendation = __('Raise the endurance volume, keep the weight steady');
         }
 
         $weightKg = ($lastWeight->weight_g ?? null) !== null ? $lastWeight->weight_g / 1000 : null;
@@ -450,7 +462,7 @@ class Insights
             }
             if ($rank[$illness['status']] > $rank[$systems[$key]['status']]) {
                 $systems[$key]['status'] = $illness['status'];
-                $systems[$key]['recommendation'] = __('Part of a conspicuous pattern across resting heart rate, breathing and HRV: take load out and keep watching. A pattern hint, not a diagnosis.');
+                $systems[$key]['recommendation'] = __('Take load out and keep watching: a pattern, not a diagnosis');
             }
             if ($facts[$key]['value'] !== null) {
                 $systems[$key]['facts'][] = $facts[$key];

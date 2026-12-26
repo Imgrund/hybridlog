@@ -2,7 +2,11 @@
 
 namespace App\View\Components;
 
+use App\Garmin\MuscleBalance;
 use App\Garmin\MuscleFreshness;
+use App\Garmin\MuscleHighlights;
+use App\Garmin\MuscleTimeline;
+use App\Garmin\SessionOutlook;
 use App\View\Heartbeat;
 use Illuminate\Support\Carbon;
 use Illuminate\View\Component;
@@ -28,11 +32,21 @@ class BodyMap extends Component
     /** Below this load a zone reads as recovered and stays off the ramp. */
     private const NEUTRAL_BELOW = 5;
 
-    /** Below this freshness a zone earns the second channel on the map. */
-    private const SPENT_BELOW = 20;
+    /**
+     * Where each reading begins, in % freshness, freshest first. The words
+     * for them are bandLabels(); the browser gets both, because off the
+     * time axis it has to name a reading the server never computed.
+     */
+    private const BANDS = ['fresh' => MuscleFreshness::FRESH_FROM, 'loaded' => 45, 'worked' => 20, 'spent' => 0];
 
-    /** A gap this long is a pattern worth naming, not a rest day. */
-    private const QUIET_AFTER_DAYS = 10;
+    /** Below this freshness a zone earns the second channel on the map. */
+    private const SPENT_BELOW = self::BANDS['worked'];
+
+    /**
+     * Right end of the bullets that hold weekly sets against the corridor:
+     * its upper end sits at five sixths, so a week beyond it still shows.
+     */
+    public const SETS_SCALE = 24;
 
     /** Distance between the silhouette box and its caption pills. */
     private const PILL_GAP = 5;
@@ -42,7 +56,7 @@ class BodyMap extends Component
 
     public array $sides;
 
-    /** Panel payload per zone: label, freshness fields and coach advice. */
+    /** Panel payload per zone: label, freshness fields and what was reported. */
     public array $zones;
 
     /** Zone keys with load history, strongest load first. */
@@ -75,8 +89,20 @@ class BodyMap extends Component
     /** Weekly set corridor the zone detail reports against. */
     public array $corridor;
 
-    /** One reading over the map, or null while no zone has history. */
-    public ?array $story;
+    /** Per kind of session what limits it now and until when; empty without history. */
+    public array $outlook = [];
+
+    /** What stands out across the zones; see MuscleHighlights. */
+    public array $highlights = [];
+
+    /** The last four weeks as opposing halves, or null while too few sets are on record. */
+    public ?array $balance = null;
+
+    /** Every zone at the end of every day on the axis; empty without history. */
+    public array $ledger = [];
+
+    /** The sessions of each of those days, each on the day it began. */
+    public array $sessionDays = [];
 
     private array $zoneAlias = [
         'LEFT_SOLEUS' => 'CALVES',
@@ -93,6 +119,9 @@ class BodyMap extends Component
          *  Heartbeat. Null keeps that heart still, which is the honest
          *  answer when nothing was measured. */
         public ?Heartbeat $beat = null,
+        /** The same model as a function of time, see MuscleTimeline. Null
+         *  while no zone has history: there is no axis to move along. */
+        public ?array $timeline = null,
     ) {
         $this->zoneLabels = MuscleFreshness::zoneLabels();
 
@@ -109,7 +138,19 @@ class BodyMap extends Component
             'warning' => __('Watch'),
             'serious' => __('Caution'),
             'critical' => __('Critical'),
+            'none' => __('no data'),
         ];
+        // Nothing measured is no finding, and an OK would claim one. Where only
+        // the headline measure is missing, the first one there stands in for it.
+        $this->systems = array_map(function (array $system): array {
+            $fact = $system['facts'][0] ?? null;
+
+            return match (true) {
+                $system['value'] !== '–' => $system,
+                $fact === null => [...$system, 'status' => 'none', 'value' => __('no data')],
+                default => [...$system, 'value' => $fact['label'].' '.$fact['value']],
+            };
+        }, $systems);
 
         $raw = json_decode(file_get_contents(resource_path('data/body-polygons.json')), true);
 
@@ -191,7 +232,13 @@ class BodyMap extends Component
         $this->zones = $this->buildZones();
         [$this->ranked, $this->unknown] = $this->splitZones();
         $this->lenses = $this->buildLenses();
-        $this->story = $this->buildStory();
+        if ($this->timeline !== null) {
+            $this->outlook = SessionOutlook::now($this->zones, $this->timeline);
+            $this->highlights = MuscleHighlights::from($this->zones, $this->timeline, $this->corridor);
+            $this->balance = MuscleBalance::from($this->timeline);
+            $this->ledger = array_map($this->buildTrace(...), array_combine($this->ranked, $this->ranked));
+            $this->sessionDays = $this->buildSessionDays();
+        }
     }
 
     /**
@@ -249,73 +296,102 @@ class BodyMap extends Component
     }
 
     /**
-     * One sentence over the map: what loaded, and what is waiting. The
-     * card is the centre of the training tab, and a figure without a
-     * reading is an anatomy poster. Everything here is drawn from the same
-     * numbers the zones carry, so the line cannot claim more than the map.
+     * One zone along the axis: what is left in it at the end of each day and
+     * which sessions put it there. Today reads now rather than its end, so
+     * the column under the cursor and the figure beside it agree on load.
      *
-     * @return array{lead: string, follow: string|null, tone: string}|null
+     * The mark needs a session that would colour the zone on its own; a set
+     * of chops is no shoulder day.
+     *
+     * @return list<array{at: int, load: float, fill: string, height: float, sessions: list<string>}>
      */
-    private function buildStory(): ?array
+    private function buildTrace(string $zone): array
     {
-        $withData = array_filter($this->zones, fn (array $z) => $z['hasData']);
-        if ($withData === []) {
-            return null;
+        $visible = self::NEUTRAL_BELOW / 100 * $this->timeline['ceiling'];
+        $stimuli = [];
+        foreach ($this->timeline['sessions'] as $session) {
+            if (($session['zones'][$zone] ?? 0.0) >= $visible) {
+                $stimuli[date('Y-m-d', $session['anchor'])][] = $session['kind'];
+            }
         }
 
-        // Loaded zones first: they are what a training decision turns on.
-        $loaded = array_filter($withData, fn (array $z) => $z['freshness'] < 75);
-        uasort($loaded, fn (array $a, array $b) => $a['freshness'] <=> $b['freshness']);
+        return array_map(function (int $day, int $i) use ($zone, $stimuli): array {
+            $end = ($this->timeline['days'][$i + 1] ?? $this->timeline['to']) - 60;
+            $at = $i === MuscleTimeline::PAST_DAYS ? $this->timeline['now'] : $end;
+            $load = MuscleTimeline::loadAt($this->timeline, $zone, $at);
 
-        // Nothing loaded is a state with its own message, not an empty
-        // card: the muscles' green light for a hard day. Whether the day
-        // allows one is the readiness verdict's call (the watch and the
-        // morning briefing carry it), so the line stays on the muscle
-        // level instead of clearing the whole day and contradicting a
-        // "take it easy" morning.
-        if ($loaded === []) {
             return [
-                'lead' => __('Every zone with data is recovered.'),
-                'follow' => __('The muscles set no limit on intensity today.'),
-                'tone' => 'ready',
+                'at' => $at,
+                'load' => $load,
+                'fill' => $this->rampFill($load),
+                'height' => round(self::rampCurve($load), 3),
+                'sessions' => $stimuli[date('Y-m-d', $day)] ?? [],
             ];
+        }, $this->timeline['days'], array_keys($this->timeline['days']));
+    }
+
+    /** @return list<list<array{kind: string, family: string, minutes: int|null}>> */
+    private function buildSessionDays(): array
+    {
+        $days = array_fill_keys(array_map(fn (int $day): string => date('Y-m-d', $day), $this->timeline['days']), []);
+        $seen = [];
+        foreach ($this->timeline['sessions'] as $session) {
+            $day = date('Y-m-d', $session['anchor']);
+            // One past midnight is booked on both of its days.
+            if (isset($days[$day]) && ! isset($seen[$session['id']])) {
+                $days[$day][] = array_intersect_key($session, ['kind' => 1, 'family' => 1, 'minutes' => 1]);
+            }
+            $seen[$session['id']] = true;
         }
 
-        // Values, not the zone-keyed slice: the labels are read by
-        // position below, and preserved keys would leave $names[0] unset.
-        $names = array_map(fn (array $z) => $z['label'], array_slice(array_values($loaded), 0, 2));
-        $lead = count($names) === 2
-            ? __(':first and :second carry the most load right now.', ['first' => $names[0], 'second' => $names[1]])
-            : __(':zone carries the most load right now.', ['zone' => $names[0]]);
-
-        // The session behind it, when the attribution is clear enough to
-        // name one: it is what lets the athlete sanity-check the mapping.
-        $top = array_values($loaded)[0];
-        $session = $top['windows'][MuscleFreshness::WINDOWS[0]]['sessions'][0] ?? null;
-        if ($session !== null && $session['share'] >= 25) {
-            $lead = $lead.' '.__('Mostly from :session.', ['session' => $session['label']]);
-        }
-
-        return ['lead' => $lead, 'follow' => $this->quietestZone($withData), 'tone' => 'loaded'];
+        return array_values($days);
     }
 
     /**
-     * The zone that has been waiting longest, when the wait is long enough
-     * to be a pattern rather than a rest day.
+     * When a zone holds nothing back any more, in the words the page uses
+     * for it: "frei" or "Mo 23 Uhr". To the hour and rounded up: the model
+     * does not know minutes, and the zone has to be free at the hour named.
+     * Said the same way by clock() in resources/js/body-insights.js.
      */
-    private function quietestZone(array $withData): ?string
+    public function clock(int $freeAt): string
     {
-        uasort($withData, fn (array $a, array $b) => $b['daysSince'] <=> $a['daysSince']);
-        $quietest = array_values($withData)[0];
-
-        if ($quietest['daysSince'] < self::QUIET_AFTER_DAYS) {
-            return null;
+        if ($freeAt <= $this->timeline['now']) {
+            return __('ready');
         }
+        $at = Carbon::createFromTimestamp($freeAt, $this->timeline['tz'])->ceilHour();
 
-        return __(':zone has been without a stimulus for :days days.', [
-            'zone' => $quietest['label'],
-            'days' => $quietest['daysSince'],
-        ]);
+        return __(':day :hour:00', ['day' => $at->isoFormat('dd'), 'hour' => $at->hour]);
+    }
+
+    /** A day on the axis the way its column is named, "Mo 14.12.". */
+    public function dayName(int $day): string
+    {
+        return Carbon::createFromTimestamp($day, $this->timeline['tz'])->isoFormat(__('dd MM/DD'));
+    }
+
+    /**
+     * What clock() and dayName() say, for the moments the browser asks about.
+     *
+     * @return array{now: string, free: string, from: string, atOnce: string, projection: string, measured: string, estimated: string, sessions: array{string, string}, before: array{string, string, string}, clock: string, weekdays: list<string>, days: list<string>, setsScale: int}
+     */
+    public function moments(): array
+    {
+        return [
+            'now' => __('Now'),
+            'free' => __('ready'),
+            'from' => __('from :moment'),
+            'atOnce' => __('right away'),
+            'projection' => __('Projection'),
+            'measured' => __(':percent % measured'),
+            'estimated' => __(':percent % measured, rest estimated'),
+            'sessions' => [__('from :count session'), __('from :count sessions')],
+            // Counted from the moment shown, which "today" would misname.
+            'before' => [__('on that day'), __('on the day before'), __(':days days before')],
+            'clock' => __(':day :hour:00'),
+            'weekdays' => array_map(fn (int $i): string => now()->startOfWeek(Carbon::SUNDAY)->addDays($i)->isoFormat('dd'), range(0, 6)),
+            'days' => array_map($this->dayName(...), $this->timeline['days'] ?? []),
+            'setsScale' => self::SETS_SCALE,
+        ];
     }
 
     /**
@@ -376,8 +452,8 @@ class BodyMap extends Component
     }
 
     /**
-     * The ramp step for a 0..100 load reading, shared by both lenses so
-     * one colour means one amount of load whichever window is on screen.
+     * The ramp step for a 0..100 load reading. Repeated for the time axis
+     * in resources/js/muscle-model.js, off the constants state() ships.
      */
     private function rampFill(float $load): string
     {
@@ -419,24 +495,39 @@ class BodyMap extends Component
     }
 
     /**
-     * One fill per lens. Freshness paints what is left in the tank and is
-     * calibrated against the athlete's hardest zone-day; the volume lenses
-     * paint where the training actually went, relative to the loudest zone
-     * of the same window. Two different questions, so the legend names the
-     * window on screen rather than letting one colour mean both.
+     * The load each step of the ramp stands for in its middle: rampCurve()
+     * turned around, so a curve over load can be filled with the very scale
+     * the zones are painted with.
      *
-     * @return array<string, string>
+     * @return list<float>
      */
-    private function fills(string $zone): array
+    public static function rampLoads(): array
     {
-        $fills = ['freshness' => $this->fill($zone)];
+        return array_map(
+            fn (int $step): float => round(self::NEUTRAL_BELOW + (100 - self::NEUTRAL_BELOW) * (($step + 0.5) / self::RAMP_STEPS) ** (1 / self::RAMP_GAMMA), 1),
+            range(0, self::RAMP_STEPS - 1),
+        );
+    }
+
+    /**
+     * Load per volume window, on the same 0..100 the freshness reading
+     * uses. Freshness is calibrated against the athlete's hardest zone-day;
+     * a window is relative to its own loudest zone. Two different
+     * questions, so the legend names the window on screen rather than
+     * letting one colour mean both.
+     *
+     * @return array<string, float>
+     */
+    private function volumeLoad(string $zone): array
+    {
+        $loads = [];
         foreach (MuscleFreshness::WINDOWS as $span) {
             $volume = (float) ($this->freshness[$zone]['windows'][$span]['volume'] ?? 0);
             $ceiling = (float) ($this->volumeCeiling[$span] ?? 0);
-            $fills[(string) $span] = $ceiling > 0 ? $this->rampFill(100 * $volume / $ceiling) : 'var(--map-neutral)';
+            $loads[(string) $span] = $ceiling > 0 ? round(100 * $volume / $ceiling, 1) : 0.0;
         }
 
-        return $fills;
+        return $loads;
     }
 
     /**
@@ -449,11 +540,12 @@ class BodyMap extends Component
         $zones = [];
         foreach ($this->zoneLabels as $zone => $label) {
             $data = $this->freshness[$zone] ?? null;
+            $symptom = $this->symptoms[$zone] ?? null;
             $hasData = (bool) ($data['hasData'] ?? false);
             $entry = [
                 'label' => $label,
                 'hasData' => $hasData,
-                'symptom' => $this->symptoms[$zone] ?? null,
+                'symptom' => $symptom === null ? null : [...$symptom, 'date' => Carbon::parse($symptom['date'])->isoFormat(__('dd MM/DD'))],
             ];
             if ($hasData) {
                 $freshness = (int) $data['freshness'];
@@ -471,13 +563,15 @@ class BodyMap extends Component
                     // ramp stays the one carrier of "how much load", and a
                     // zone that needs a decision today gets an edge instead.
                     'flagged' => $freshness < self::SPENT_BELOW,
-                    'lastTrained' => $data['lastTrained'],
                     'daysSince' => $daysSince,
                     'windows' => $data['windows'],
-                    'corridor' => $this->corridor,
-                    'recoversAt' => $data['recoversAt'] ?? null,
-                    'fills' => $this->fills($zone),
-                    'advice' => $this->advice($freshness, $daysSince),
+                    'freeAt' => $this->timeline === null
+                        ? null
+                        : MuscleTimeline::freeAt($this->timeline, $zone, MuscleFreshness::FREE_FROM, $this->timeline['now']),
+                    // The colour the first paint carries, before the page
+                    // has a script to compute one.
+                    'fill' => $this->fill($zone),
+                    'volumeLoad' => $this->volumeLoad($zone),
                 ];
             }
             $zones[$zone] = $entry;
@@ -500,12 +594,38 @@ class BodyMap extends Component
     /** The four readings the zone detail leads with, see advice(). */
     private function band(int $freshness): string
     {
-        return match (true) {
-            $freshness >= 75 => 'fresh',
-            $freshness >= 45 => 'loaded',
-            $freshness >= self::SPENT_BELOW => 'worked',
-            default => 'spent',
-        };
+        return array_find_key(self::BANDS, fn (int $from): bool => $freshness >= $from);
+    }
+
+    /**
+     * What the page holds as state: the readings, the words for them and
+     * the one set of thresholds both sides judge by. The client state in
+     * resources/js/body-map.js is built from exactly this and nothing else.
+     *
+     * @return array<string, mixed>
+     */
+    public function state(): array
+    {
+        return [
+            'zones' => $this->zones,
+            'systems' => $this->systems,
+            'statusLabels' => $this->statusLabels,
+            'timeline' => $this->timeline,
+            'scale' => [
+                'steps' => self::RAMP_STEPS,
+                'gamma' => self::RAMP_GAMMA,
+                'neutralBelow' => self::NEUTRAL_BELOW,
+                'bands' => self::BANDS,
+                'bandLabels' => $this->bandLabels(),
+                'freeFrom' => MuscleFreshness::FREE_FROM,
+            ],
+            'locale' => str_replace('_', '-', app()->getLocale()),
+            'words' => [
+                'today' => __('today'),
+                'yesterday' => __('yesterday'),
+                'daysAgo' => __(':days days ago'),
+            ],
+        ];
     }
 
     /**
@@ -533,26 +653,20 @@ class BodyMap extends Component
     }
 
     /**
-     * Coach guidance for today's session, derived from freshness and the
-     * time since the last stimulus. The copy is deliberately directive:
-     * the zone detail must end in a training decision, not in a number.
+     * What each reading leaves room for, as a directive: the zone detail has
+     * to end in a training decision, not in a number. On the level of the
+     * muscle only; whether the day allows it is the watch's verdict.
+     *
+     * @return array<string, string>
      */
-    private function advice(int $freshness, int $daysSince): string
+    public function advice(): array
     {
-        if ($freshness >= 75 && $daysSince >= 4) {
-            return __('No stimulus for :days days and fully recovered: a good day to load this zone heavily again.', ['days' => $daysSince]);
-        }
-        if ($freshness >= 75) {
-            return __('Well recovered. Heavy sets and high intensity are fair game here today.');
-        }
-        if ($freshness >= 45) {
-            return __('Noticeable residual load. Normal training is fine, real maximum attempts are better left until tomorrow.');
-        }
-        if ($freshness >= self::SPENT_BELOW) {
-            return __('Clearly pre-loaded. Technique or light volume at most today, the intensity belongs in fresher zones.');
-        }
-
-        return __('Barely recovered. Give this zone the day off or keep it to easy work, otherwise you are stacking fatigue on fatigue.');
+        return [
+            'fresh' => __('Heavy sets possible'),
+            'loaded' => __('Normal training, no maximum attempt'),
+            'worked' => __('Technique or light volume'),
+            'spent' => __('Rest or easy movement'),
+        ];
     }
 
     public function render(): View
