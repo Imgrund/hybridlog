@@ -22,6 +22,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   each is ready again. A check that runs on a schedule passes on the
   `newest_id` it was given last, and gets an empty list where there is
   nothing to say.
+- **One AI app can be disconnected while the others stay.** `/connect` lists
+  every connected app with its last use and a button of its own.
 
 ### Changed
 

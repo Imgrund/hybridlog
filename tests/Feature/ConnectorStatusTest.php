@@ -14,13 +14,22 @@ class ConnectorStatusTest extends TestCase
 {
     use RefreshDatabase;
 
-    private function accessToken(User $user, bool $revoked = false, string $expires = '+1 hour'): string
+    private function accessToken(User $user, bool $revoked = false, string $expires = '+1 hour', string $client = 'Claude'): string
     {
+        $clientId = (string) Str::uuid();
+        DB::table('oauth_clients')->insert([
+            'id' => $clientId,
+            'name' => $client,
+            'redirect_uris' => '[]',
+            'grant_types' => '[]',
+            'revoked' => false,
+        ]);
+
         $id = Str::random(40);
         DB::table('oauth_access_tokens')->insert([
             'id' => $id,
             'user_id' => $user->id,
-            'client_id' => (string) Str::uuid(),
+            'client_id' => $clientId,
             'revoked' => $revoked,
             'created_at' => now(),
             'updated_at' => now(),
@@ -123,5 +132,30 @@ class ConnectorStatusTest extends TestCase
             ->assertDontSee('AI connected');
         $this->actingAs($other)->get('/')
             ->assertSee('AI connected');
+    }
+
+    public function test_one_app_can_be_put_out_while_the_others_stay(): void
+    {
+        $user = User::factory()->create();
+        // Two of them, because an app registers itself anew each time it is
+        // connected: both are the Cursor the page shows once.
+        $cursor = [$this->accessToken($user, client: 'Cursor'), $this->accessToken($user, client: 'Cursor')];
+        $claude = $this->accessToken($user, client: 'Claude');
+        $elsewhere = $this->accessToken(User::factory()->create(), client: 'Cursor');
+        array_map($this->refreshToken(...), [...$cursor, $claude, $elsewhere]);
+
+        $this->actingAs($user)
+            ->post('/connect/disconnect', ['client' => 'Cursor'])
+            ->assertRedirect('/connect');
+
+        // Both token kinds of the one app, and nobody else's of the same name.
+        foreach (['oauth_access_tokens' => 'id', 'oauth_refresh_tokens' => 'access_token_id'] as $table => $token) {
+            $revoked = DB::table($table)->where('revoked', true)->pluck($token);
+            $this->assertEqualsCanonicalizing($cursor, $revoked->map(fn (string $id): string => trim($id))->all());
+        }
+
+        $this->get('/connect')
+            ->assertSee('Disconnect Claude')
+            ->assertDontSee('Disconnect Cursor');
     }
 }

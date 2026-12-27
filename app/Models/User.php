@@ -5,6 +5,7 @@ namespace App\Models;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -47,6 +48,20 @@ class User extends Authenticatable
     public function healthAlerts(): HasMany
     {
         return $this->hasMany(HealthAlert::class);
+    }
+
+    /**
+     * The tokens an AI app can still act with: a valid one, or an expired
+     * one with a refresh token to trade in for the next. Revoking both kinds
+     * is exactly what a disconnect does.
+     */
+    public function liveTokens(): HasMany
+    {
+        $valid = fn (Builder $token): Builder => $token->where('revoked', false)->where('expires_at', '>', now());
+
+        return $this->tokens()->where(fn (Builder $token): Builder => $token
+            ->where($valid)
+            ->orWhereHas('refreshToken', $valid));
     }
 
     /**
