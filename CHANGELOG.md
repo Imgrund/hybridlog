@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-27
+
 ### Added
 
 - **The body stands in the chat.** Ask Claude what you can train today, and
@@ -716,7 +718,8 @@ history that led to it.
 - English interface with a German translation, following the browser language
   unless the profile says otherwise.
 
-[Unreleased]: https://github.com/Imgrund/hybridlog/compare/v0.2.1...HEAD
+[Unreleased]: https://github.com/Imgrund/hybridlog/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/Imgrund/hybridlog/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/Imgrund/hybridlog/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/Imgrund/hybridlog/compare/v0.1.20...v0.2.0
 [0.1.20]: https://github.com/Imgrund/hybridlog/compare/v0.1.19...v0.1.20
