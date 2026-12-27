@@ -85,7 +85,7 @@ export function body3d(words) {
                 if (this.ready) viewer.mark(mark);
             });
             Alpine.effect(() => this.follow(this.sel));
-            Alpine.effect(() => this.struck && viewer?.strike(this.force(this.struck)));
+            Alpine.effect(() => this.ready && this.struck && viewer.strike(this.force(this.struck)));
             Alpine.effect(() => { this.tags; this.$nextTick(() => this.label()); });
             new ResizeObserver(() => this.settle()).observe(this.$refs.view);
             // The sheet over the page grows and shrinks with what it says.

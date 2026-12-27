@@ -45,22 +45,23 @@ class FetchSchedulingTest extends TestCase
 
         $owner = $this->athlete();
 
-        $this->artisan('garmin:fetch', ['--days' => '30', '--backfill' => '2026-05-01'])
+        $this->artisan('garmin:fetch', ['--days' => '30', '--backfill' => '2026-05-01', '--only-if' => 'upload'])
             ->assertSuccessful();
 
         Process::assertRan(fn ($process) => $process->command
-            === 'python fetch.py --tenant='.$owner->id.' --days=30 --backfill=2026-05-01');
+            === 'python fetch.py --tenant='.$owner->id.' --days=30 --backfill=2026-05-01 --only-if=upload');
     }
 
     public function test_the_command_rejects_an_option_it_cannot_vouch_for(): void
     {
         // The command line is handed to a shell, so anything that is not
-        // plainly a date stops here rather than reaching it.
+        // plainly one of its values stops here rather than reaching it.
         Process::fake();
         config(['garmin.fetch.command' => 'python fetch.py']);
         $this->athlete();
 
         $this->artisan('garmin:fetch', ['--backfill' => '2026-05-01; rm -rf /'])->assertFailed();
+        $this->artisan('garmin:fetch', ['--only-if' => 'upload; rm -rf /'])->assertFailed();
 
         Process::assertNothingRan();
     }
@@ -135,8 +136,9 @@ class FetchSchedulingTest extends TestCase
 
         $scheduled = $this->scheduledCommands();
 
-        $this->assertCount(7, $scheduled);
+        $this->assertCount(8, $scheduled);
         $this->assertCount(2, array_filter($scheduled, fn ($c) => str_contains($c, 'garmin:fetch-all')));
+        $this->assertCount(1, array_filter($scheduled, fn ($c) => str_contains($c, 'garmin:look')));
         $this->assertCount(1, array_filter($scheduled, fn ($c) => str_contains($c, 'app:health-alerts')));
         // The companion pushes ride at fixed times after the default
         // fetches rather than following configured fetch times: their

@@ -47,6 +47,8 @@ class TenancyBackfillTest extends TestCase
     /** The database as it stood before this branch, with rows in it. */
     private function rewindToSingleAthlete(): void
     {
+        // Came later and changed one of these tables, so it goes first.
+        (require database_path('migrations/2026_12_27_010000_let_push_sends_name_a_session.php'))->down();
         $this->migration()->down();
 
         foreach (self::LEGACY_ROWS as $table => $row) {

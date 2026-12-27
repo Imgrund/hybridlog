@@ -4,17 +4,18 @@ declare(strict_types=1);
 
 namespace App\Garmin;
 
+use App\Models\User;
+use Illuminate\Database\Connection;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Whether an athlete has signed in to Garmin at all.
+ * Who has signed in to Garmin at all.
  *
  * The session rows live in garmin_private.garmin_session, written by the
  * fetcher's login and readable by no tenant's reader role. The scheduled
- * run already asks that table who to fetch for
- * (App\Console\Commands\FetchEveryAthleteCommand); this is the same
- * question for one athlete, asked before a fetch is started on their
- * behalf.
+ * runs ask that table for everybody in turn, and whatever starts a fetch
+ * on one athlete's behalf asks it for that one first.
  *
  * A missing session is a state, not a failure: every installation is in
  * it until its first sign-in, and a Quickstart walking through on seeded
@@ -28,28 +29,57 @@ class GarminSession
      */
     public static function exists(int $tenant): bool
     {
-        // One schema over from every mirror, so no tenant's reader may
-        // see it: read as the login role, exactly as the scheduled run
-        // does.
+        $connection = self::connection();
+
+        return self::hasTable($connection)
+            && $connection->table('garmin_private.garmin_session')->where('id', $tenant)->exists();
+    }
+
+    /**
+     * Everybody with a stored session, oldest account first.
+     *
+     * A session is what makes a fetch possible at all, so the list comes
+     * from there rather than from the users table. Intersected with it all
+     * the same: a session row outlives the account it belonged to, and
+     * fetching for an id nobody holds would quietly rebuild a deleted
+     * athlete's schema.
+     *
+     * @return Collection<int, User>
+     */
+    public static function athletes(): Collection
+    {
+        $connection = self::connection();
+
+        return User::query()
+            ->whereKey(self::hasTable($connection)
+                ? $connection->table('garmin_private.garmin_session')->pluck('id')
+                : [])
+            ->orderBy('id')
+            ->get();
+    }
+
+    /**
+     * One schema over from every mirror, so no tenant's reader may see it:
+     * read as the login role.
+     */
+    private static function connection(): Connection
+    {
         Mirror::unpin();
 
-        $connection = DB::connection('garmin');
+        return DB::connection('garmin');
+    }
 
-        // The table arrives with the first provisioned mirror
-        // (fetcher/schema.sql carries it), so on an installation where
-        // nothing has been provisioned yet the honest answer is already
-        // "not connected", not a relation-does-not-exist error.
-        $table = $connection->selectOne(
+    /**
+     * The table arrives with the first provisioned mirror
+     * (fetcher/schema.sql carries it), so on an installation where nothing
+     * has been provisioned yet the honest answer is already "nobody", not
+     * a relation-does-not-exist error.
+     */
+    private static function hasTable(Connection $connection): bool
+    {
+        return (bool) $connection->selectOne(
             "select to_regclass('garmin_private.garmin_session') is not null as found"
-        );
-
-        if (! (bool) ($table->found ?? false)) {
-            return false;
-        }
-
-        return $connection->table('garmin_private.garmin_session')
-            ->where('id', $tenant)
-            ->exists();
+        )?->found;
     }
 
     /**

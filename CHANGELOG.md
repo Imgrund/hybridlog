@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Word of a session reaches the phone minutes after the watch has synced
+  it.** The new notification names the muscles it holds back, the hour each
+  is ready again and what they are ready for now; its tap opens the body map
+  on that session. Each session is announced once, and a walk not at all.
+  To know in time, the scheduler looks at Garmin every quarter of an hour
+  between the fixed fetches: a sign-in and two requests, and a fetch only
+  where there is a session the mirror does not hold. `GARMIN_LOOK_MINUTES`
+  sets the distance, 0 leaves the fetching to the fixed times.
+
+### Fixed
+
+- **A Garmin that throttles the sign-in no longer reads as an expired
+  session.** The run stops there instead, the way it already did when the
+  throttle set in later on, and the dashboard asks nobody to sign in again.
+- **One push service that cannot be reached no longer costs the other
+  devices their notification.**
+
 ## [0.2.1] - 2026-12-26
 
 ### Added

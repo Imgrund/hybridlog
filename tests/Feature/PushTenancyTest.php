@@ -194,7 +194,7 @@ class PushTenancyTest extends TestCase
         // Each athlete's "already sent today" is their own row. Shared,
         // whoever was briefed first would have muted everybody after them
         // for the rest of the day.
-        PushSend::record(PushSend::KIND_BRIEFING, 1, $this->a);
+        PushSend::once(PushSend::KIND_BRIEFING, $this->a, fn (): int => 1);
 
         $composedFor = [];
         $this->fakeBriefing(function (int $tenant) use (&$composedFor): array {

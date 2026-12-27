@@ -46,6 +46,7 @@ Usage:
     ./venv/bin/python fetch.py --schema-only         # build the mirror, fetch nothing
     ./venv/bin/python fetch.py --weather-only        # weather only, no Garmin login
     ./venv/bin/python fetch.py --laps-backfill 200   # lap splits for old activities
+    ./venv/bin/python fetch.py --days 2 --only-if activity # look first, fetch only for news
 """
 
 import argparse
@@ -92,6 +93,10 @@ RAW_DIR = Path(_raw) if _raw else None
 APP_TZ = ZoneInfo(os.environ.get("APP_TIMEZONE", "Europe/Berlin"))
 
 CALL_DELAY_S = 0.4  # be gentle with the unofficial API
+
+# An upload this close before a fetch may have reached Garmin without having
+# been worked through yet, so --only-if upload does not count it as seen.
+SETTLING = timedelta(minutes=10)
 
 STRENGTH_TYPE_KEYS = {"strength_training", "indoor_cardio", "hiit", "fitness_equipment"}
 
@@ -325,6 +330,24 @@ def rate_limited(exc: Exception) -> bool:
         return True
     text = f"{type(exc).__name__}: {exc}".lower()
     return any(marker in text for marker in RATE_LIMIT_MARKERS) or re.search(r"\b429\b", text) is not None
+
+
+def stop_throttled(conn: psycopg.Connection, exc: Exception) -> int:
+    """End the run on a throttle, met while signing in or later on.
+
+    Exit 6 is the contract with garmin:fetch, which has garmin:fetch-all
+    stop its remaining athletes on it and garmin:look hold off for a while:
+    the throttle belongs to the source address, so the next athlete's run
+    from the same address would only feed it."""
+    print(f"Garmin is throttling this client ({exc}).", file=sys.stderr)
+    print(
+        "Stopping at once instead of retrying: every further call while "
+        "throttled extends the throttle. The next scheduled run resumes "
+        "where this one left off.",
+        file=sys.stderr,
+    )
+    conn.close()
+    return 6
 
 
 def record_login_failure(conn: psycopg.Connection, exc: Exception) -> None:
@@ -654,23 +677,72 @@ class Fetcher:
     def device_sync(self) -> None:
         """Last watch-to-Garmin upload. The dashboard shows it beside the
         fetch stamp: a fetch can only mirror what the watch has already
-        uploaded, so this is the honest answer to "why is nothing new".
-        Unlike the *TimestampLocal fields this epoch is true GMT."""
+        uploaded, so this is the honest answer to "why is nothing new"."""
         today = local_today().isoformat()
-        payload = self.call(today, "device_last_used", self.api.get_device_last_used)
-        if not isinstance(payload, dict):
-            return
-        upload_ms = payload.get("lastUsedDeviceUploadTime")
+        self.keep_device_sync(self.call(today, "device_last_used", self.api.get_device_last_used))
+
+    def keep_device_sync(self, payload) -> datetime | None:
+        """Store the upload time and hand it back. Unlike the
+        *TimestampLocal fields this epoch is true GMT."""
+        upload_ms = payload.get("lastUsedDeviceUploadTime") if isinstance(payload, dict) else None
         if not upload_ms:
-            return
+            return None
+        uploaded = datetime.fromtimestamp(upload_ms / 1000.0, UTC)
         self.upsert("device_sync", ("device_key",), {
             "device_key": payload.get("lastUsedDeviceApplicationKey") or "unknown",
             "device_name": payload.get("lastUsedDeviceName"),
-            "last_sync_utc": datetime.fromtimestamp(
-                upload_ms / 1000.0, UTC
-            ).strftime("%Y-%m-%d %H:%M:%S"),
+            "last_sync_utc": uploaded.strftime("%Y-%m-%d %H:%M:%S"),
             "fetched_at": now(),
         })
+        return uploaded
+
+    # ------------------------------------------------------- looking first
+
+    def has_news(self, wanted: str, start: date) -> bool:
+        """Whether Garmin holds something a run from `start` on would bring.
+
+        Two requests on top of the sign-in, where a run makes some forty,
+        which is what makes it fair to ask every quarter of an hour.
+        `activity` asks for a session the mirror does not hold, `upload` for
+        anything the watch has sent since the last run.
+        """
+        uploaded = self.keep_device_sync(self.peek(self.api.get_device_last_used))
+        if wanted == "upload":
+            fetched = self.last_run()
+            # Nothing to compare with is a reason to fetch, not to skip.
+            return uploaded is None or fetched is None or uploaded > fetched - SETTLING
+
+        listed = self.peek(self.api.get_activities, 0, 10)
+        # Only the days this run would write. A session outside them, from
+        # before `start` or from a time zone where it is tomorrow already,
+        # would stay unwritten and be news again at every look.
+        return any(
+            self.conn.execute("SELECT 1 FROM activities WHERE id = %s", (a.get("activityId"),)).fetchone() is None
+            for a in (listed if isinstance(listed, list) else [])
+            if start.isoformat() <= (a.get("startTimeLocal") or "")[:10] <= local_today().isoformat()
+        )
+
+    def peek(self, fn, *args):
+        """One request outside the books. A row in fetch_log would move the
+        stamp the dashboard prints as the last fetch, and nothing has been
+        fetched yet."""
+        time.sleep(CALL_DELAY_S)
+        try:
+            return fn(*args)
+        except Exception as exc:  # noqa: BLE001 - unofficial API, a look that fails sees nothing
+            print(f"  ! {fn.__name__}: {type(exc).__name__}: {exc}", file=sys.stderr)
+            if rate_limited(exc):
+                raise RateLimited(f"{fn.__name__}: {exc}") from exc
+            return None
+
+    def last_run(self) -> datetime | None:
+        """When a run last read today's sessions. They come after all the
+        days, so one that broke off on the way does not count as a run."""
+        row = self.conn.execute(
+            "SELECT fetched_at FROM fetch_log WHERE kind = 'activities' AND ok = 1 AND date = %s",
+            (local_today().isoformat(),),
+        ).fetchone()
+        return datetime.fromisoformat(row[0]).replace(tzinfo=APP_TZ) if row else None
 
     def day_hydration(self, day: str) -> None:
         """Sweat loss matters even without logged drinks: Garmin estimates
@@ -925,7 +997,10 @@ class Fetcher:
         if not acts:
             return
         print(f"  {len(acts)} activities")
-        for a in acts:
+        # In Garmin's numbering, not newest first as it lists them: each row
+        # can be read the moment it is written, and whoever asks for what
+        # came after a given id must never be shown the later one alone.
+        for a in sorted(acts, key=lambda a: a.get("activityId") or 0):
             act_id = a.get("activityId")
             if not act_id:
                 continue
@@ -1497,6 +1572,12 @@ def main() -> int:
              "up the newest 10; this drains a long history in one go.",
     )
     parser.add_argument(
+        "--only-if", choices=("activity", "upload"),
+        help="look before fetching, and stop where Garmin has nothing the "
+             "mirror lacks: `activity` fetches for a session it does not hold "
+             "yet, `upload` for anything the watch has sent since the last run",
+    )
+    parser.add_argument(
         "--schema-only", action="store_true",
         help="create or update the mirror's tables, then stop",
     )
@@ -1569,8 +1650,9 @@ def main() -> int:
 
     # Before the login, and outside the single-purpose shortcuts: the
     # weather belongs to no Garmin endpoint, and it is the one part of a
-    # run that can still succeed when the Garmin session has expired.
-    if not args.intraday_only and not args.laps_backfill:
+    # run that can still succeed when the Garmin session has expired. A run
+    # that only looks leaves it to the ones that do not.
+    if not args.intraday_only and not args.laps_backfill and not args.only_if:
         fetch_weather(conn, start, end, args.lat, args.lon)
 
     if args.weather_only:
@@ -1595,28 +1677,40 @@ def main() -> int:
     try:
         api.login(tokens)
     except Exception as exc:  # noqa: BLE001 - any auth failure must become visible
-        record_login_failure(conn, exc)
+        if rate_limited(exc):
+            return stop_throttled(conn, exc)
+        # Not from a look every quarter of an hour. A bad minute at Garmin
+        # reads like an expired session from here, and that verdict would
+        # stand on the dashboard until the next full run.
+        if args.only_if != "activity":
+            record_login_failure(conn, exc)
         print(f"Garmin login failed: {type(exc).__name__}: {exc}", file=sys.stderr)
         print("The stored Garmin session is likely expired - re-run login.py.", file=sys.stderr)
         return 3
 
     # Whatever the login did to the tokens, the database gets to keep it.
-    save_tokens(conn, api.client.dumps(), args.tenant)
-    print(f"Logged in as {api.get_full_name()}, fetching {start} .. {end}")
+    # Untouched ones are not written back: a run beside this one may have
+    # renewed them in the meantime, and the old pair no longer works then.
+    if api.client.dumps() != tokens:
+        save_tokens(conn, api.client.dumps(), args.tenant)
+    looking = f"looking for {args.only_if}, then " if args.only_if else ""
+    print(f"Logged in as {api.get_full_name()}, {looking}fetching {start} .. {end}")
 
     fetcher = Fetcher(api, conn)
 
     # Everything below talks to Garmin, and a throttled client must stop
     # talking: see RateLimited. The schema and the weather ran above this
-    # block on purpose, they involve no Garmin endpoint. Exit 6 is the
-    # contract with garmin:fetch-all, which stops its remaining athletes
-    # on it: the throttle belongs to the source address, so the next
-    # athlete's run from the same address would only feed it.
+    # block on purpose, they involve no Garmin endpoint.
     try:
         if args.laps_backfill:
             fetcher.backfill_laps(args.laps_backfill)
             conn.close()
             print("Done.")
+            return 0
+
+        if args.only_if and not fetcher.has_news(args.only_if, start):
+            conn.close()
+            print("Nothing new at Garmin.")
             return 0
 
         d = start
@@ -1636,15 +1730,7 @@ def main() -> int:
             fetcher.current_readiness()
             fetcher.device_sync()
     except RateLimited as exc:
-        print(f"Garmin is throttling this client ({exc}).", file=sys.stderr)
-        print(
-            "Stopping at once instead of retrying: every further call while "
-            "throttled extends the throttle. The next scheduled run resumes "
-            "where this one left off.",
-            file=sys.stderr,
-        )
-        conn.close()
-        return 6
+        return stop_throttled(conn, exc)
 
     conn.close()
     print("Done.")

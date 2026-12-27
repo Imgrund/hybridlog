@@ -39,6 +39,19 @@ foreach (config('garmin.fetch.times') as $time) {
         ->appendOutputTo(storage_path('logs/fetch.log'));
 }
 
+// The looks in between, for whoever has just trained. Off the round minutes,
+// so that none of them starts beside a fixed time, and not at night, when
+// what they find would wake somebody.
+if (($minutes = config('garmin.fetch.look_minutes')) > 0) {
+    Schedule::command('garmin:look')
+        ->cron("7-59/{$minutes} 7-23 * * *")
+        // Let go within the hour: a deploy that kills a look would otherwise
+        // leave the lock standing for a day.
+        ->withoutOverlapping(60)
+        ->runInBackground()
+        ->appendOutputTo(storage_path('logs/fetch.log'));
+}
+
 // Ten minutes after the morning fetch with the default times: the fetch
 // takes about a minute, so 09:40 already reads today's numbers, and the
 // alert check five minutes later stays the rarer, sharper voice that may

@@ -73,18 +73,18 @@ class MorningBriefingCommand extends Command
             return;
         }
 
-        $woken = $push->wakeAll($athlete->pushSubscriptions()->get(), 'briefing');
+        $woken = PushSend::once(PushSend::KIND_BRIEFING, $athlete,
+            fn (): int => $push->wakeAll($athlete->pushSubscriptions()->get(), 'briefing'));
 
         if ($woken === 0) {
             // Either no key pair, or every push service refused. WebPush
-            // has already logged the refusals; the ledger stays untouched
+            // has already logged the refusals; the ledger keeps no row
             // because it records deliveries, and nothing was delivered.
             $this->warn('user '.$athlete->id.': morning briefing not delivered to any device');
 
             return;
         }
 
-        PushSend::record(PushSend::KIND_BRIEFING, $woken, $athlete);
         $this->info(sprintf('user %d: morning briefing sent to %d device(s)', $athlete->id, $woken));
     }
 }

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Push;
 
 use App\Models\PushSubscription;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
@@ -33,7 +34,7 @@ class WebPush
      * afternoon is the thing the notification exists to avoid. The window
      * stays on the dashboard either way.
      */
-    private const TTL_SECONDS = 4 * 3600;
+    public const TTL_SECONDS = 4 * 3600;
 
     public function __construct(private Vapid $vapid) {}
 
@@ -79,14 +80,25 @@ class WebPush
             return false;
         }
 
-        $response = Http::withHeaders([
-            'Authorization' => $this->vapid->authorization($subscription->endpoint),
-            'TTL' => (string) self::TTL_SECONDS,
-            'Topic' => $topic,
-            // Without a body the header is still expected, and some
-            // services answer 400 to a POST that omits it entirely.
-            'Content-Length' => '0',
-        ])->send('POST', $subscription->endpoint);
+        // The endpoint is a per-device secret, so the log gets the service it
+        // belongs to and never the address itself, which an exception that
+        // got out of here would carry in its message.
+        $service = parse_url($subscription->endpoint, PHP_URL_HOST);
+
+        try {
+            $response = Http::withHeaders([
+                'Authorization' => $this->vapid->authorization($subscription->endpoint),
+                'TTL' => (string) self::TTL_SECONDS,
+                'Topic' => $topic,
+                // Without a body the header is still expected, and some
+                // services answer 400 to a POST that omits it entirely.
+                'Content-Length' => '0',
+            ])->send('POST', $subscription->endpoint);
+        } catch (ConnectionException) {
+            Log::warning('push service unreachable', ['service' => $service]);
+
+            return false;
+        }
 
         if ($response->successful()) {
             $subscription->update(['last_push_at' => now()]);
@@ -102,12 +114,7 @@ class WebPush
             return false;
         }
 
-        Log::warning('push rejected', [
-            'status' => $response->status(),
-            // The endpoint is a per-device secret, so the log gets the
-            // service it belongs to and not the address itself.
-            'service' => parse_url($subscription->endpoint, PHP_URL_HOST),
-        ]);
+        Log::warning('push rejected', ['status' => $response->status(), 'service' => $service]);
 
         return false;
     }

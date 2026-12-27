@@ -180,10 +180,7 @@ class MorningBriefing
      */
     private function muscleFocus(): ?string
     {
-        $freshness = $this->muscleFreshness->compute(
-            $this->garmin->strengthSets(90),
-            $this->garmin->activities(self::ACTIVITY_HISTORY_DAYS),
-        );
+        $freshness = $this->muscleFreshness->today($this->garmin);
 
         $heaviest = collect($freshness['zones'] ?? [])
             ->filter(fn (array $zone) => ($zone['hasData'] ?? false)

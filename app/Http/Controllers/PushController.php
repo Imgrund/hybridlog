@@ -10,7 +10,9 @@ use App\Models\PushSubscription;
 use App\Models\User;
 use App\Push\EveningNudge;
 use App\Push\MorningBriefing;
+use App\Push\SessionNotice;
 use App\Push\Vapid;
+use App\Push\WebPush;
 use App\Push\WeeklyReminder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -97,11 +99,12 @@ class PushController extends Controller
      * before it. That is the point: an item dealt with in the meantime
      * returns nothing here and the phone stays quiet.
      *
-     * One feed, four kinds, one answer: the newest item that is still
+     * One feed, five kinds, one answer: the newest item that is still
      * pending. Each kind defines its own freshness. Briefing and nudge
      * live for the day they were sent and are composed again here, so a
      * finding that no longer holds when the phone is picked up un-says
-     * its own notification; health alerts live for their day; the weekly
+     * its own notification; word of a session lives as long as its push
+     * may still arrive; health alerts live for their day; the weekly
      * reminder lives for its Sunday.
      *
      * The response keeps its historical shape: the item sits under
@@ -113,6 +116,7 @@ class PushController extends Controller
     public function next(
         Request $request,
         MorningBriefing $briefing,
+        SessionNotice $notice,
         EveningNudge $nudge,
         WeeklyReminder $reminder,
     ): JsonResponse {
@@ -123,6 +127,7 @@ class PushController extends Controller
 
         $item = collect([
             $this->briefingItem($briefing, $user),
+            $this->sessionItem($notice, $user),
             $this->nudgeItem($nudge, $user),
             $this->alertsItem($user),
             $this->weeklyItem($reminder, $user),
@@ -154,6 +159,25 @@ class PushController extends Controller
         $item = $briefing->compose();
 
         return $item === null ? null : $item + ['type' => 'morning-briefing', 'at' => $sent->sent_at];
+    }
+
+    /**
+     * What the last session loaded, with the hours of this moment, for as
+     * long as the push service may still deliver the knock for it.
+     *
+     * @return array<string, mixed>|null
+     */
+    private function sessionItem(SessionNotice $notice, User $user): ?array
+    {
+        $sent = PushSend::latestSessions($user, now()->subSeconds(WebPush::TTL_SECONDS));
+
+        if ($sent->isEmpty()) {
+            return null;
+        }
+
+        $item = $notice->compose($sent->pluck('activity_id')->all());
+
+        return $item === null ? null : $item + ['type' => 'session', 'at' => $sent->first()->sent_at];
     }
 
     /**
