@@ -1,13 +1,13 @@
 import Alpine from 'alpinejs';
 import { bodyInsights } from './body-insights.js';
-import { bodyMap } from './body-map.js';
+import { bodyPage } from './body-page.js';
 import { body3d } from './body-stage.js';
 import { rangeSwitch } from './charts.js';
 
 window.Alpine = Alpine;
 
 Alpine.data('bodyInsights', bodyInsights);
-Alpine.data('bodyMap', bodyMap);
+Alpine.data('bodyMap', bodyPage);
 Alpine.data('body3d', body3d);
 Alpine.data('rangeSwitch', rangeSwitch);
 

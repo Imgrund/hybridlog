@@ -74,7 +74,7 @@ class MuscleMapToolTest extends TestCase
             new Request([]), app(GarminData::class), app(MuscleFreshness::class),
         );
 
-        return json_decode((string) $response->content(), true);
+        return json_decode((string) $response->responses()->sole()->content(), true);
     }
 
     public function test_an_empty_mirror_is_said_rather_than_painted_fresh(): void

@@ -192,6 +192,26 @@ and simply stop mentioning them. Free-form SQL refuses outright when the
 connection did not switch into the athlete's read-only role, rather than
 falling back on a search path.
 
+### The body in the chat
+
+`get-muscle-map-tool` is an [MCP App](https://modelcontextprotocol.io/extensions/apps/overview)
+as well. Where the client can show one, the 3D body of the dashboard
+stands in the answer, with its time axis, and can be enlarged. A client
+that cannot, Claude Code for one, gets the words alone.
+
+The page it is drawn on comes from your installation and is the same for
+everybody. What it shows travels with the answer of the tool and passes the
+same switches, so a symptom the chat may not read is not on the body
+either. The page loads nothing from anywhere else, the typeface of the chat
+aside.
+
+The chat shows the page on an address of its own, and a browser only hands
+it your files where they say that it may. The web server in the image says
+so, and a proxy in front of it must not add to that: a browser refuses a
+file that says it twice. Only where a web server of your own hands out
+`public/`, let it send everything under `/build/` with
+`Access-Control-Allow-Origin: *`.
+
 ## Running the MCP server in public
 
 Connecting one is up at the top of this page. This is the

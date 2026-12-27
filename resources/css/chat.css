@@ -1,0 +1,282 @@
+/* ------------------------------------------------------------------
+   The body map inside a chat, see resources/views/mcp/body-map.blade.php.
+
+   The stage of the dashboard without its ground: it stands on the chat
+   itself, keeps to the edges of its column and speaks in its typeface.
+   The figures, the colours and the marks are the dashboard's own.
+   ------------------------------------------------------------------ */
+@import './app.css';
+
+/* Both, until the chat has said which: a page that settles on one gets an
+   opaque sheet behind it where the chat is the other. */
+:root {
+    color-scheme: light dark;
+}
+
+html,
+body {
+    background: transparent;
+}
+
+body {
+    padding: var(--safe-top, 0) var(--safe-right, 0) var(--safe-bottom, 0) var(--safe-left, 0);
+    color: var(--text-primary);
+    font-family: var(--font-sans, system-ui, sans-serif);
+}
+
+.stage {
+    --stage-high: 30rem;
+    height: min(var(--stage-high), var(--max-height, 100rem) - var(--safe-top, 0px) - var(--safe-bottom, 0px));
+    grid-template: minmax(0, 1fr) auto / minmax(0, 1fr);
+    margin-inline: 0;
+    border: 0;
+    border-radius: 0;
+    background: radial-gradient(50% 44% at 50% 40%, color-mix(in oklab, var(--text-primary) 8%, transparent), transparent 100%);
+}
+
+@media (min-width: 560px) {
+    .stage {
+        --stage-high: 33rem;
+    }
+}
+
+/* With the whole screen, or a panel beside the chat. */
+:root[data-mode='fullscreen'] .stage {
+    height: calc(100dvh - var(--safe-top, 0px) - var(--safe-bottom, 0px));
+    max-width: 60rem;
+    margin-inline: auto;
+    padding: 0.75rem;
+}
+
+/* -------------------------------------------------------- the figure */
+/* The flat front stands where the solid will, head on head and ankle on
+   ankle, so that one turns into the other. Where it stays flat, the back
+   stands beside it. */
+.bm-figures {
+    --bm-height: 100cqh;
+    inset: calc(0.2rem - 7.4%) 0 calc(0.8rem + 3.7%);
+}
+
+@container stage (min-width: 560px) {
+    .bm-figures {
+        --bm-height: 100cqh;
+        inset: calc(1.3rem - 7.4%) 0 calc(1.8rem + 4.2%);
+    }
+}
+
+.bm-figures > .bm-fig {
+    display: block;
+    flex: none;
+    /* The light blends with the figure, not with whatever is under it. */
+    isolation: isolate;
+}
+
+.stage:not([data-flat]) .bm-fig:last-child {
+    display: none;
+}
+
+.stage[data-flat] .bm-figures {
+    --bm-height: min(100cqh, 50cqw * var(--bm-tall) / var(--bm-wide));
+    inset: 4rem 0 0.75rem;
+}
+
+/* Up close the body fades out under what is written on it, above it on a
+   small stage and beside it on a wide one. */
+.stage[data-picked] .bm-stage canvas {
+    --under-key: 6.5rem;
+}
+
+@container stage (min-width: 560px) {
+    .stage[data-picked] .bm-stage canvas {
+        --beside: linear-gradient(90deg, transparent 10rem, #000 15rem);
+        --around: linear-gradient(transparent, #000 2.5rem calc(100% - 2.5rem), transparent);
+        -webkit-mask-image: var(--beside), var(--around);
+        mask-image: var(--beside), var(--around);
+        -webkit-mask-composite: source-in;
+        mask-composite: intersect;
+    }
+}
+
+/* ------------------------------------------------- what stands on it */
+.legend,
+.picked {
+    position: absolute;
+    z-index: 1;
+    top: 0.25rem;
+    left: 0.25rem;
+    pointer-events: none;
+}
+
+.legend {
+    /* Never as far as the head, which stands in the middle. */
+    width: min(8.75rem, 50cqw - 3.4rem);
+}
+
+.key-name {
+    min-height: 1.3em;
+}
+
+@container stage (max-width: 399px) {
+    .key-ticks span:nth-child(4) {
+        display: none;
+    }
+}
+
+.legend-marks {
+    display: grid;
+    gap: 0.15rem;
+    margin-top: 0.4rem;
+    font-size: 0.75rem;
+    line-height: 1.3;
+    color: var(--text-secondary);
+}
+
+.legend-marks li {
+    display: flex;
+    align-items: baseline;
+    gap: 0.4rem;
+}
+
+.legend-marks .key-swatch {
+    order: 0;
+    flex: none;
+    translate: 0 1px;
+}
+
+/* No head between two flat figures: the marks go beside the strip. */
+.stage[data-flat] .legend {
+    display: grid;
+    grid-template: auto auto 1fr / 8.75rem auto;
+    column-gap: 1rem;
+    width: auto;
+}
+
+.stage[data-flat] .legend-marks {
+    grid-area: 1 / 2 / -1;
+    grid-auto-flow: row;
+    align-content: start;
+    margin-top: 0;
+}
+
+.picked {
+    max-width: min(13rem, 100cqw - 3.5rem);
+}
+
+.picked .tag-name {
+    font-size: 0.95rem;
+}
+
+.picked .tag-value {
+    margin: 0.15rem 0;
+    font-size: 1.9rem;
+}
+
+.picked p:empty {
+    display: none;
+}
+
+.picked .tag-symptom {
+    width: fit-content;
+}
+
+.corner {
+    position: absolute;
+    z-index: 3;
+    top: 0;
+    right: 0;
+}
+
+.stage-fresh {
+    left: 0.25rem;
+}
+
+.turn {
+    inset: auto 0 0;
+    grid-template-columns: auto 1fr auto;
+}
+
+@container stage (min-width: 560px) {
+    .legend {
+        width: 12rem;
+    }
+
+    .legend-marks {
+        grid-auto-flow: column;
+        justify-content: start;
+        column-gap: 0.9rem;
+        white-space: nowrap;
+    }
+
+    .picked .tag-value {
+        font-size: 2.4rem;
+    }
+}
+
+/* --------------------------------------------------------- time axis */
+.axis {
+    padding: 0 0.25rem 0.25rem;
+}
+
+.axis-play {
+    margin-left: -0.4rem;
+}
+
+.axis-now {
+    padding-inline: 0.25rem;
+}
+
+/* The stem would show through the ring, and there is no ground of our own
+   to hide it with: it ends below. */
+.axis-mark:has(> [data-kind='other']) {
+    background: linear-gradient(transparent 4px, var(--text-primary) 4px, color-mix(in oklab, var(--text-primary) 35%, transparent));
+}
+
+.axis-mark .kind[data-kind='other'] {
+    background: none;
+}
+
+/* ------------------------------------------------- before the answer */
+/* The silhouette and the axis, breathing: what comes takes their place
+   without moving anything. */
+.stage[data-waiting] {
+    background: none;
+}
+
+.stage[data-waiting] .legend {
+    visibility: hidden;
+}
+
+.stage[data-waiting] .bm-fig * {
+    animation: none;
+}
+
+.stage[data-waiting] :is(.bm-contour, .bm-shade, .bm-flag) {
+    display: none;
+}
+
+.stage[data-waiting] .bm-fig polygon {
+    fill: color-mix(in oklab, CanvasText 12%, transparent);
+    stroke: none;
+}
+
+.stage[data-waiting] .axis-track {
+    margin-top: 2.75rem;
+    border-radius: var(--radius-xs);
+    background: color-mix(in oklab, CanvasText 6%, transparent);
+}
+
+.stage[data-waiting] .axis-marks {
+    display: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .stage[data-waiting] :is(.bm-figures, .axis-track) {
+        animation: waiting 1.6s ease-in-out infinite alternate;
+    }
+}
+
+@keyframes waiting {
+    from {
+        opacity: 0.45;
+    }
+}

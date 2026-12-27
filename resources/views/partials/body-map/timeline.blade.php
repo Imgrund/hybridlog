@@ -3,19 +3,7 @@
      server, so the weeks are readable before a script has run. The list of
      zones and the days of every session are in the text further down, the
      marks here are decoration to a screen reader. --}}
-@php
-    $axisStart = $timeline['from'];
-    $axisLength = $timeline['to'] - $axisStart;
-    $at = fn (int $t): float => round(100 * ($t - $axisStart) / $axisLength, 3);
-    // Days are named in the words of the reader, in the zone they were
-    // trained in. Two letters where they fit, one where they do not.
-    $dayName = fn (int $t): string => Illuminate\Support\Carbon::createFromTimestamp($t, $timeline['tz'])
-        ->locale(app()->getLocale())->minDayName;
-    $marks = array_map(fn (array $s): array => $s + ['points' => array_sum($s['zones'])],
-        array_filter($timeline['sessions'], fn (array $s): bool => $s['at'] >= $axisStart));
-    $heaviest = max([1, ...array_column($marks, 'points')]);
-    $today = count($timeline['days']) - App\Garmin\MuscleTimeline::AHEAD_DAYS - 1;
-@endphp
+@php $drawn = $axis(); @endphp
 <div class="axis" x-bind:data-tense="tense" x-bind:data-window="lens === 'freshness' ? null : lens">
     <div class="axis-head">
         <button type="button" class="stage-btn axis-play" x-on:click="playing ? pause() : play()"
@@ -45,29 +33,28 @@
          x-on:pointerdown="scrubStart($event)" x-on:pointermove="scrubMove($event)"
          x-on:pointerup="scrubEnd($event)" x-on:pointercancel="scrubEnd($event)">
         <div class="axis-days" aria-hidden="true">
-            @foreach ($timeline['days'] as $i => $day)
-                @php $next = $timeline['days'][$i + 1] ?? $timeline['to']; @endphp
-                <span class="axis-day" @if ($i === $today) data-today @elseif ($i > $today) data-ahead @endif
-                      @if (date('N', $day) === '1') data-week @endif
-                      style="left: {{ $at($day) }}%; width: {{ round(100 * ($next - $day) / $axisLength, 3) }}%"><b>{{ mb_substr($dayName($day), 0, 1) }}<i>{{ mb_substr($dayName($day), 1) }}</i></b></span>
+            @foreach ($drawn['days'] as $day)
+                <span class="axis-day" @if ($day['today']) data-today @elseif ($day['ahead']) data-ahead @endif
+                      @if ($day['week']) data-week @endif
+                      style="left: {{ $day['left'] }}%; width: {{ $day['width'] }}%"><b>{{ $day['name'][0] }}<i>{{ $day['name'][1] }}</i></b></span>
             @endforeach
         </div>
-        <div class="axis-ahead-field" aria-hidden="true" style="left: {{ $at($timeline['now']) }}%"></div>
+        <div class="axis-ahead-field" aria-hidden="true" style="left: {{ $drawn['now'] }}%"></div>
         <svg class="axis-curve" x-ref="curve" viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">
             <path class="axis-curve-fill" x-bind:d="curve.area" />
             <path class="axis-curve-line" x-bind:d="curve.line" />
         </svg>
         <div class="axis-marks" aria-hidden="true">
-            @foreach ($marks as $mark)
+            @foreach ($drawn['marks'] as $mark)
                 <span class="axis-mark" data-session="{{ $mark['id'] }}"
                       x-bind:data-struck="struck?.id === '{{ $mark['id'] }}' ? '' : null"
-                      style="left: {{ $at(min($mark['at'], $timeline['now'])) }}%; --rise: {{ round($mark['points'] / $heaviest, 3) }}">
+                      style="left: {{ $mark['left'] }}%; --rise: {{ $mark['rise'] }}">
                     <i class="kind" data-kind="{{ $mark['family'] }}"></i>
                 </span>
             @endforeach
         </div>
         <div class="axis-window" aria-hidden="true" x-cloak x-show="lens !== 'freshness'" x-bind:style="windowStyle"></div>
-        <div class="axis-present" aria-hidden="true" style="left: {{ $at($timeline['now']) }}%"></div>
-        <div class="axis-cursor" aria-hidden="true" style="left: {{ $at($timeline['now']) }}%" x-bind:style="{ left: share(t) + '%' }"></div>
+        <div class="axis-present" aria-hidden="true" style="left: {{ $drawn['now'] }}%"></div>
+        <div class="axis-cursor" aria-hidden="true" style="left: {{ $drawn['now'] }}%" x-bind:style="{ left: share(t) + '%' }"></div>
     </div>
 </div>

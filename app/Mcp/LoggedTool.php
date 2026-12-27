@@ -10,6 +10,7 @@ use Illuminate\Container\Container;
 use Illuminate\Validation\ValidationException;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
+use Laravel\Mcp\ResponseFactory;
 use Laravel\Mcp\Server\Content\Text;
 use Laravel\Mcp\Server\Tool;
 use Throwable;
@@ -18,8 +19,9 @@ use Throwable;
  * Base class for this app's MCP tools; records every invocation in mcp_tool_calls.
  *
  * Subclasses implement `execute(Request $request, ...$dependencies): Response`
- * instead of handle(). It is deliberately not declared abstract here: PHP forbids
- * adding required parameters when overriding, which would kill the method
+ * instead of handle(), or return a ResponseFactory around that one response when
+ * metadata travels beside it. It is deliberately not declared abstract here: PHP
+ * forbids adding required parameters when overriding, which would kill the method
  * injection several tools rely on (ReadOnlyGarminQuery, GarminData). The call
  * goes through the container, so those keep resolving exactly as before.
  *
@@ -32,7 +34,7 @@ abstract class LoggedTool extends Tool
     /** Argument keys that are never written to the log, per tool. */
     protected array $redact = [];
 
-    public function handle(Request $request): Response
+    public function handle(Request $request): Response|ResponseFactory
     {
         $startedAt = hrtime(true);
 
@@ -49,13 +51,15 @@ abstract class LoggedTool extends Tool
         }
 
         try {
-            /** @var Response $response */
-            $response = Container::getInstance()->call([$this, 'execute'], ['request' => $request]);
+            /** @var Response|ResponseFactory $answer */
+            $answer = Container::getInstance()->call([$this, 'execute'], ['request' => $request]);
         } catch (Throwable $e) {
             $this->record($request, $startedAt, false, $this->describe($e));
 
             throw $e;
         }
+
+        $response = $answer instanceof ResponseFactory ? $answer->responses()->sole() : $answer;
 
         // A tool can also fail by returning Response::error(), e.g. a disabled
         // connector permission or a rejected SQL query. That is a failed call too.
@@ -69,7 +73,11 @@ abstract class LoggedTool extends Tool
         // Here rather than in any tool: whether the mirror holds seeded
         // demo rows is a property of the data every answer stands on, and
         // a stamp each tool had to remember would be forgotten by one.
-        return DemoNotice::stamp($response);
+        $stamped = DemoNotice::stamp($response);
+
+        return $answer instanceof ResponseFactory
+            ? Response::make($stamped)->withMeta($answer->getMeta() ?? [])
+            : $stamped;
     }
 
     protected function record(Request $request, float $startedAt, bool $ok, ?string $error): void

@@ -1,20 +1,20 @@
 import { BufferAttribute, BufferGeometry, LinearFilter, NoColorSpace, RedFormat, Texture } from 'three';
-// Meshopt rather than Draco: its decoder is a plain ES module the bundler can
-// swallow, so the model needs no second asset path to survive a deploy.
-import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import { unpack } from './unpack.js';
 import modelUrl from '../../models/body-zones.glb?url';
 import reliefUrl from '../../models/body-relief.webp?url';
 import shadowUrl from '../../models/body-shadow.webp?url';
 
 /* The file is written by scripts/body-model and has one shape: a node per
-   part, its right half as one mesh, everything meshopt-packed. Reading that
-   takes a page of code; the general loader is a hundred kilobytes of
+   part, its right half as one mesh, everything packed with meshopt. Reading
+   that takes two pages of code; the general loader is a hundred kilobytes of
    materials, animations and extensions this file cannot contain. */
 const ARRAYS = { 5120: Int8Array, 5121: Uint8Array, 5122: Int16Array, 5123: Uint16Array, 5125: Uint32Array };
 const NAMES = { POSITION: 'position', NORMAL: 'normal', _BAKED: 'baked', TEXCOORD_0: 'uv' };
 
+/* Beside this module, not on the page: a chat shows the body on a page of
+   its own, far from the server these files come from. */
 async function fetched(url) {
-    const response = await fetch(url);
+    const response = await fetch(new URL(url, import.meta.url));
     if (!response.ok) throw new Error(`${response.status} ${url}`);
 
     return response;
@@ -26,7 +26,7 @@ async function fetched(url) {
  * decimetres, and what the build measured about it.
  */
 export async function loadModel() {
-    const [file] = await Promise.all([fetched(modelUrl).then((r) => r.arrayBuffer()), MeshoptDecoder.ready]);
+    const file = await fetched(modelUrl).then((r) => r.arrayBuffer());
     const jsonLength = new DataView(file).getUint32(12, true);
     const gltf = JSON.parse(new TextDecoder().decode(new Uint8Array(file, 20, jsonLength)));
     const packed = new Uint8Array(file, 28 + jsonLength);
@@ -34,12 +34,9 @@ export async function loadModel() {
     const attribute = (index) => {
         const { bufferView, componentType, count, normalized } = gltf.accessors[index];
         const view = gltf.bufferViews[bufferView].extensions.EXT_meshopt_compression;
-        const bytes = new Uint8Array(view.count * view.byteStride);
-        MeshoptDecoder.decodeGltfBuffer(
-            bytes, view.count, view.byteStride,
-            packed.subarray(view.byteOffset, view.byteOffset + view.byteLength), view.mode, view.filter,
+        const values = new ARRAYS[componentType](
+            unpack(view, packed.subarray(view.byteOffset, view.byteOffset + view.byteLength)),
         );
-        const values = new ARRAYS[componentType](bytes.buffer);
 
         return new BufferAttribute(values, values.length / count, normalized === true);
     };

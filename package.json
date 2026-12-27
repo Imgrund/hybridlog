@@ -16,6 +16,7 @@
         "vite": "^8.3.6"
     },
     "dependencies": {
+        "@alpinejs/csp": "^3.17.6",
         "alpinejs": "^3.17.5",
         "three": "^0.187.0"
     }

@@ -4,20 +4,7 @@
      once it is loaded (resources/js/body-stage.js). The zone list further
      down says everything either of them shows, so the canvas is decoration
      to a screen reader and every gesture on it has a button. --}}
-@php
-    $stageWords = [
-        'sides' => [__('Front view'), __('Right side'), __('Back view'), __('Left side')],
-        'free' => __('ready :day :hour:00'),
-        // What is counted in a window, for one of it and for more.
-        'sets' => [__('1 set'), __(':sets sets')],
-        'days' => [__('1 day'), __(':days days')],
-        'onDays' => [__('on one day'), __('on :days days')],
-        'loaded' => __('with load'),
-        'minutes' => __(':minutes min'),
-        'zone' => __(':zone: :band, :percent % fresh'),
-    ];
-@endphp
-<figure class="stage" x-data="body3d(@js($stageWords))"
+<figure class="stage" x-data="body3d(@js($stageWords()))"
         x-bind:data-solid="showing" x-bind:data-picked="selZone ? '' : null">
     <figcaption class="sr-only">{{ __('Muscle load') }}</figcaption>
     <a class="stage-skip" href="#bm-zones">{{ __('To the muscle zones') }}</a>
@@ -237,7 +224,7 @@
 
         <svg class="tag-lines" x-ref="lines" aria-hidden="true"></svg>
         <template x-for="tag in tags" x-bind:key="tag.key">
-            <button type="button" class="tag" x-bind:data-key="tag.key" x-bind:data-symptom="tag.symptom ? '' : null"
+            <button type="button" class="tag" data-off x-bind:data-key="tag.key" x-bind:data-symptom="tag.symptom ? '' : null"
                     x-on:click="pick(tag.key)"
                     x-on:pointerenter="lit = tag.key" x-on:pointerleave="lit = null">
                 <span class="tag-name" x-text="tag.name"></span>
@@ -248,26 +235,13 @@
         </template>
         <p class="stage-fresh" x-cloak x-show="allFresh && showing && !sel">{{ __('All fresh') }}</p>
 
-        {{-- What the colours and the marks mean, at the figure they are on.
-             The ticks sit on the curve the fills are bucketed by, so they
-             bunch to the right: most of the strip covers the loads that
-             actually occur. --}}
-        @php
-            $tickAt = function (int $freshness): float {
-                $load = 100 - $freshness;
-                $neutral = 100 / 11;
-
-                return round($load < 5
-                    ? $load / 5 * $neutral
-                    : $neutral + App\View\Components\BodyMap::rampCurve($load) * (100 - $neutral), 2);
-            };
-        @endphp
+        {{-- What the colours and the marks mean, at the figure they are on. --}}
         <div class="key" x-show="!sel || !narrow">
             <p class="key-name" x-text="lens === 'freshness' ? @js(__('Freshness in %')) : @js(__('Load in the window'))">{{ __('Freshness in %') }}</p>
             <div class="key-strip" aria-hidden="true"></div>
             <div class="key-ticks num" x-show="lens === 'freshness'">
                 @foreach ([100, 75, 50, 25, 0] as $tick)
-                    <span style="left: {{ $tickAt($tick) }}%">{{ $tick }}</span>
+                    <span style="left: {{ App\View\Components\BodyMap::tickAt($tick) }}%">{{ $tick }}</span>
                 @endforeach
             </div>
             <div class="key-ends" x-cloak x-show="lens !== 'freshness'">

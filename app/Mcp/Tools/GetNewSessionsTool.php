@@ -7,6 +7,7 @@ namespace App\Mcp\Tools;
 use App\Garmin\GarminData;
 use App\Garmin\MuscleFreshness;
 use App\Garmin\MuscleTimeline;
+use App\Mcp\Concerns\AnswersInLocale;
 use App\Mcp\Concerns\ChecksConnectorPermissions;
 use App\Mcp\Concerns\NamesReadyHours;
 use App\Mcp\LoggedTool;
@@ -32,6 +33,7 @@ use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 #[IsOpenWorld(false)]
 class GetNewSessionsTool extends LoggedTool
 {
+    use AnswersInLocale;
     use ChecksConnectorPermissions;
     use NamesReadyHours;
 
@@ -43,6 +45,7 @@ class GetNewSessionsTool extends LoggedTool
         return [
             'after_id' => $schema->integer()
                 ->description('newest_id of your last call. Sessions Garmin has numbered since then are returned, up to '.self::DAYS.' days back.'),
+            'locale' => $this->localeField($schema),
         ];
     }
 
@@ -60,14 +63,14 @@ class GetNewSessionsTool extends LoggedTool
             : $a->id > $afterId);
         $freshness = $model->today($garmin);
 
-        return Response::json(array_filter([
+        return $this->inLocale($request, fn (): Response => Response::json(array_filter([
             'newest_id' => max($activities->max('id'), $afterId),
             'sessions' => $new->map(fn (object $a): array => $this->session($a, $freshness))->values()->all(),
             'ready_for' => $freshness['hasData'] ? $this->readyFor($freshness['zones'], $freshness['timeline']) : null,
             'checked_at' => $garmin->lastLook(),
             'last_fetch' => $garmin->latestFetch(),
             'data_status' => $garmin->dataStatus()->toMcpArray(),
-        ], fn ($v) => $v !== null));
+        ], fn ($v) => $v !== null)));
     }
 
     /** @return array<string, mixed> */

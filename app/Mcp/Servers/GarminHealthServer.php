@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Mcp\Servers;
 
 use App\Mcp\Prompts\WeeklyReportPrompt;
+use App\Mcp\Resources\BodyMapApp;
 use App\Mcp\Tools\DeleteSymptomTool;
 use App\Mcp\Tools\DescribeSchemaTool;
 use App\Mcp\Tools\GetActivityDetailTool;
@@ -97,6 +98,10 @@ class GarminHealthServer extends Server
         LogSymptomTool::class,
         DeleteSymptomTool::class,
         GiveFeedbackTool::class,
+    ];
+
+    protected array $resources = [
+        BodyMapApp::class,
     ];
 
     protected array $prompts = [

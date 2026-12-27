@@ -87,6 +87,8 @@ const smooth = (t) => t * t * (3 - 2 * t);
  * @param {HTMLElement} host     the element the canvas fills
  * @param {object} options
  * @param {{steps: number, bands: object}} options.scale
+ * @param {boolean} options.organ  whether there is something to say about the
+ *     heart; without it the chest is all muscle
  * @param {(key: string|null, open?: boolean) => void} options.onPick
  *     a zone key or ORGAN_PICK, null beside the body; `open` never closes it again
  * @param {(key: string|null) => void} options.onHover
@@ -95,7 +97,7 @@ const smooth = (t) => t * t * (3 - 2 * t);
  * @param {(view: object) => void} options.onFrame     after every drawn frame
  * @param {() => void} options.onLost                  the graphics context is gone
  */
-export async function mount(host, { scale, onPick, onHover, onProgress, onTurn, onFrame, onLost }) {
+export async function mount(host, { scale, organ: told, onPick, onHover, onProgress, onTurn, onFrame, onLost }) {
     // Everything that can fail comes before anything is built.
     const [model, shadow] = await Promise.all([loadModel(), loadShadow()]);
     onProgress(0.7);
@@ -114,9 +116,10 @@ export async function mount(host, { scale, onPick, onHover, onProgress, onTurn, 
     const turntable = new Group();
     scene.add(turntable);
 
-    const darkScheme = window.matchMedia('(prefers-color-scheme: dark)');
+    const scheme = window.matchMedia('(prefers-color-scheme: dark)');
     const lessMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
     let palette = null;
+    let dark = true;
 
     /* ------------------------------------------------------ materials */
 
@@ -234,6 +237,7 @@ export async function mount(host, { scale, onPick, onHover, onProgress, onTurn, 
     const organAt = organ.min.map((v, i) => (v + organ.max[i]) / 2);
     const heart = build(HEART, depthOnly, ORGAN, 0);
     build(HEART, organTone, ORGAN, 1, heart);
+    heart.visible = told;
     heart.position.set(...organAt);
     heart.children.forEach((mesh) => mesh.position.set(...organAt.map((v) => -v)));
 
@@ -396,15 +400,18 @@ export async function mount(host, { scale, onPick, onHover, onProgress, onTurn, 
 
     function theme() {
         palette = readPalette(host, scale.steps);
-        const key = darkScheme.matches ? 'dark' : 'light';
-        shared.uDark.value = darkScheme.matches ? 1 : 0;
+        // As the stylesheet has it: a chat picks its theme without asking
+        // the system for one.
+        dark = getComputedStyle(host).colorScheme !== 'light';
+        const key = dark ? 'dark' : 'light';
+        shared.uDark.value = dark ? 1 : 0;
         shared.uStudio.value.set(...STUDIO[key]);
         exposed.forEach((part) => { part.metered = meter(part, key).map((light) => EXPOSURE[key] / light); });
         shared.uGhost.value.set(...GHOST[key]);
         shared.uNeutral.value.set(...palette.neutral);
         shared.uHatchColour.value.set(...palette.hatch);
-        inert.uniforms.uColour.value.set(...palette.neutral.map((v) => v * (darkScheme.matches ? 0.86 : 0.9)));
-        core.uniforms.uColour.value.set(...palette.neutral.map((v) => v * (darkScheme.matches ? 0.72 : 0.84)));
+        inert.uniforms.uColour.value.set(...palette.neutral.map((v) => v * (dark ? 0.86 : 0.9)));
+        core.uniforms.uColour.value.set(...palette.neutral.map((v) => v * (dark ? 0.72 : 0.84)));
         organTone.uniforms.uColour.value.set(...HEART_TONE[key].colour);
         floorUniforms.uCard.value.set(...palette.card);
         floorUniforms.uInk.value.set(...palette.ink);
@@ -423,7 +430,7 @@ export async function mount(host, { scale, onPick, onHover, onProgress, onTurn, 
         for (let i = 0; i < LAMPS; i++) {
             const zone = strongest[i >> 1];
             const colour = shared.uLampColour.value[i];
-            if (!zone || !darkScheme.matches) {
+            if (!zone || !dark) {
                 colour.set(0, 0, 0);
                 continue;
             }
@@ -482,7 +489,7 @@ export async function mount(host, { scale, onPick, onHover, onProgress, onTurn, 
         glass.uniforms.uGlass.value = 1 - 0.4 * focus;
         glassOverLoad.uniforms.uGlass.value = 0.35 * (1 - 0.4 * focus);
 
-        const tone = HEART_TONE[darkScheme.matches ? 'dark' : 'light'];
+        const tone = HEART_TONE[dark ? 'dark' : 'light'];
         // From behind there is a spine in front of it.
         const facing = smooth(Math.max(0, Math.min(1, (Math.cos(rig.yaw) + 0.1) / 0.5)));
         organTone.uniforms.uAlpha.value = selected === ORGAN_PICK
@@ -592,7 +599,7 @@ export async function mount(host, { scale, onPick, onHover, onProgress, onTurn, 
     /* The heart answers before the muscles in front of it: a tap has to go
        to what the reader sees, and it is drawn over them. */
     function heartAt(event) {
-        if (selected && selected !== ORGAN_PICK) return false;
+        if (!heart.visible || (selected && selected !== ORGAN_PICK)) return false;
         const box = host.getBoundingClientRect();
         const [x, y] = place(organAt);
         const reach = Math.max(12, 0.42 * (organ.max[1] - organ.min[1]) * view.scale * rig.zoom);
@@ -651,7 +658,8 @@ export async function mount(host, { scale, onPick, onHover, onProgress, onTurn, 
     const lifetime = new AbortController();
     document.addEventListener('visibilitychange', breathe, { signal: lifetime.signal });
     lessMotion.addEventListener('change', () => { breathe(); request(); }, { signal: lifetime.signal });
-    darkScheme.addEventListener('change', theme, { signal: lifetime.signal });
+    scheme.addEventListener('change', theme, { signal: lifetime.signal });
+    const themed = new MutationObserver(theme);
     renderer.domElement.addEventListener('webglcontextlost', (event) => {
         event.preventDefault();
         onLost();
@@ -671,6 +679,7 @@ export async function mount(host, { scale, onPick, onHover, onProgress, onTurn, 
     host.append(renderer.domElement);
     watcher.observe(host);
     measure.observe(host);
+    themed.observe(document.documentElement, { attributeFilter: ['data-theme'] });
 
     /* The fine form arrives last and fades in: the figure is complete
        without it, and it is half of what there is to load. */
@@ -760,6 +769,7 @@ export async function mount(host, { scale, onPick, onHover, onProgress, onTurn, 
             lifetime.abort();
             watcher.disconnect();
             measure.disconnect();
+            themed.disconnect();
             model.forEach((part) => part.geometry.dispose());
             [mask, shadow].forEach((texture) => texture.dispose());
             renderer.dispose();

@@ -7,13 +7,18 @@ namespace App\Mcp\Tools;
 use App\Garmin\GarminData;
 use App\Garmin\MuscleFreshness;
 use App\Garmin\MuscleTimeline;
+use App\Mcp\Concerns\AnswersInLocale;
 use App\Mcp\Concerns\ChecksConnectorPermissions;
 use App\Mcp\Concerns\NamesReadyHours;
 use App\Mcp\LoggedTool;
+use App\Mcp\Resources\BodyMapApp;
 use App\Models\SymptomLog;
+use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
+use Laravel\Mcp\ResponseFactory;
 use Laravel\Mcp\Server\Attributes\Description;
+use Laravel\Mcp\Server\Attributes\RendersApp;
 use Laravel\Mcp\Server\Tools\Annotations\IsIdempotent;
 use Laravel\Mcp\Server\Tools\Annotations\IsOpenWorld;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
@@ -25,29 +30,43 @@ use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
     'and what each zone saw in the last 7 and 28 days (volume, fractional sets, measured share, '.
     'the sessions behind it). Call this instead of re-deriving muscle load '.
     'in SQL: the model self-calibrates against the athlete\'s own history, and an ad-hoc SQL '.
-    'version will disagree with what the athlete sees on their map.'
+    'version will disagree with what the athlete sees on their map. A chat that can show apps draws '.
+    'the whole body beside your words, turnable, every zone in its colour: there it is enough to '.
+    'name the two or three zones that decide.'
 )]
+#[RendersApp(BodyMapApp::class)]
 #[IsReadOnly]
 #[IsIdempotent]
 #[IsOpenWorld(false)]
 class GetMuscleMapTool extends LoggedTool
 {
+    use AnswersInLocale;
     use ChecksConnectorPermissions;
     use NamesReadyHours;
 
-    public function execute(Request $request, GarminData $garmin, MuscleFreshness $model): Response
+    public function schema(JsonSchema $schema): array
+    {
+        return ['locale' => $this->localeField($schema)];
+    }
+
+    public function execute(Request $request, GarminData $garmin, MuscleFreshness $model): Response|ResponseFactory
     {
         if ($deny = $this->denyUnless($this->settings()->share_health_data, 'share_health_data')) {
             return $deny;
         }
 
-        $freshness = $model->today($garmin);
+        return $this->inLocale($request, fn (): ResponseFactory => $this->answer($model->today($garmin)));
+    }
 
+    private function answer(array $freshness): ResponseFactory
+    {
         if (! $freshness['hasData']) {
-            return Response::json([
+            // Nothing to draw, said rather than left out: the page asks once
+            // more where it finds no word about it.
+            return Response::make(Response::json([
                 'has_data' => false,
                 'hint' => 'No mapped strength sets or loadable activities in the mirror yet, so there is no map to read.',
-            ]);
+            ]))->withMeta([BodyMapApp::META => null]);
         }
 
         $labels = MuscleFreshness::zoneLabels();
@@ -103,7 +122,8 @@ class GetMuscleMapTool extends LoggedTool
             unset($payload['symptoms']);
         }
 
-        return Response::json($payload);
+        return Response::make(Response::json($payload))
+            ->withMeta(BodyMapApp::META, BodyMapApp::data($freshness, $payload['symptoms'] ?? []));
     }
 
     /**

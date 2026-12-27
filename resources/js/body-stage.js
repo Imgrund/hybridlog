@@ -1,6 +1,8 @@
 import { bodyAxis } from './body-axis.js';
 import { createCallouts } from './body-callouts.js';
-import { tabsEnd } from './body-map.js';
+import { reducedMotion } from './body-map.js';
+import { tabsEnd } from './body-page.js';
+import { compose } from './compose.js';
 import { freeAt } from './muscle-model.js';
 
 /* ------------------------------------------------------------------ */
@@ -16,7 +18,6 @@ import { freeAt } from './muscle-model.js';
 const VIEW_KEY = 'bodymap.view';
 const TURNED_KEY = 'bodymap.turned';
 const CLOSEST = 3.4;
-const LABELS = 3;
 
 /* Private windows may refuse storage; a choice nobody can keep is still a
    choice for this visit. */
@@ -32,9 +33,6 @@ const canDraw = () => {
 };
 const whenIdle = (run) => (window.requestIdleCallback ? requestIdleCallback(run, { timeout: 1500 }) : setTimeout(run, 250));
 const counted = (n, [one, many]) => (n === 1 ? one : many.replace(/:\w+/, n));
-
-/* Getters have to survive being put together from two objects. */
-const compose = (...parts) => Object.defineProperties({}, Object.assign({}, ...parts.map(Object.getOwnPropertyDescriptors)));
 
 export function body3d(words) {
     // Viewer and labels live in the closure, not on the component: Alpine
@@ -61,6 +59,9 @@ export function body3d(words) {
         nearness: 1,
         /* Somebody who has turned the body once needs no hint that it turns. */
         turned: remembered(TURNED_KEY) !== null,
+        /* What a detail written over the stage leaves of it for the pick;
+           null where the detail stands beside it. */
+        clearing: null,
 
         init() {
             this.offered = canDraw();
@@ -115,6 +116,7 @@ export function body3d(words) {
                 this.progress = 0.3;
                 const mounted = await mount(this.$refs.stage, {
                     scale: this.scale,
+                    organ: Boolean(this.systems.heart),
                     // A double tap says `open`: it never closes what the
                     // first of the two has opened.
                     onPick: (key, open = false) => {
@@ -207,7 +209,7 @@ export function body3d(words) {
             const key = this.zones[sel] || sel === 'heart' ? sel : null;
             if (!key || !this.narrow) {
                 raised = null;
-                viewer.select(key);
+                viewer.select(key, key && this.clearing);
 
                 return;
             }
@@ -274,11 +276,10 @@ export function body3d(words) {
         },
         get tags() {
             if (!this.showing || this.sel || this.playing) return [];
-            const loaded = this.ranked
-                .filter((zone) => (this.lens === 'freshness' ? this.readings[zone].band !== 'fresh' : this.weight(zone) > 0))
-                .slice(0, LABELS);
-            // A reported symptom is never the one that found no room.
-            const hurting = Object.keys(this.zones).filter((zone) => this.zones[zone].symptom && !loaded.includes(zone)).slice(0, 2);
+            // Heaviest first; which of them find room depends on the side
+            // that faces the reader.
+            const loaded = this.ranked.filter((zone) => (this.lens === 'freshness' ? this.readings[zone].band !== 'fresh' : this.weight(zone) > 0));
+            const hurting = Object.keys(this.zones).filter((zone) => this.zones[zone].symptom && !loaded.includes(zone));
 
             return [...loaded, ...hurting].map((zone) => ({
                 key: zone,
@@ -340,14 +341,13 @@ export function body3d(words) {
                 return;
             }
             const { clientWidth: width, clientHeight: height } = this.$refs.view;
-            const small = width < 560;
-            callouts.update(this.tags, view, viewer.zones, {
-                width,
-                left: small ? 16 : 24,
-                right: small ? 16 : 24,
-                top: small ? 62 : 84,
-                bottom: height - (small ? 58 : 72),
-            }, window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+            const { bottom, ...margins } = this.margins(width < 560);
+            callouts.update(this.tags, view, viewer.zones, { width, ...margins, bottom: height - bottom }, reducedMotion());
         },
+        /* What the labels keep clear of: the legend above them, the buttons
+           below. */
+        margins: (small) => (small
+            ? { top: 62, right: 16, bottom: 58, left: 16 }
+            : { top: 84, right: 24, bottom: 72, left: 24 }),
     });
 }
