@@ -10,10 +10,8 @@ use App\Garmin\Insights;
 use App\Garmin\MuscleFreshness;
 use App\Garmin\TrainingLoad;
 use App\Models\SymptomLog;
-use App\Models\User;
 use App\View\Heartbeat;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
 
 /**
@@ -159,7 +157,7 @@ class SurfacePage
             'dataQuality' => app(DataQuality::class)->evaluate(
                 $dayRows, $activities, $dataStatus, $watchSyncedAt
             ),
-            'aiConnected' => self::aiConnected(auth()->user()),
+            'aiConnected' => auth()->user()->liveTokens()->exists(),
         ]);
     }
 
@@ -195,23 +193,5 @@ class SurfacePage
             'koerperkarte' => ['label' => __('Body map'), 'range' => false],
             'belastung' => ['label' => __('Load'), 'range' => true],
         ];
-    }
-
-    /**
-     * Whether this user's connector can still act: an unrevoked,
-     * unexpired access token, or an unexpired refresh token it could
-     * trade in. Revoking both is exactly what "disconnect" does.
-     * Refresh tokens carry no user_id of their own, so they are reached
-     * through the access tokens they belong to.
-     */
-    public static function aiConnected(User $user): bool
-    {
-        $tokens = DB::table('oauth_access_tokens')->where('user_id', $user->id);
-
-        return $tokens->clone()
-            ->where('revoked', false)->where('expires_at', '>', now())->exists()
-            || DB::table('oauth_refresh_tokens')
-                ->whereIn('access_token_id', $tokens->clone()->select('id'))
-                ->where('revoked', false)->where('expires_at', '>', now())->exists();
     }
 }

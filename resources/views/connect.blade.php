@@ -11,7 +11,7 @@
         </header>
 
         @if (session('disconnected'))
-            <p class="pill mb-3" data-status="neutral">{{ __('Disconnected, every access token revoked') }}</p>
+            <p class="pill mb-3" data-status="neutral">{{ session('disconnected') }}</p>
         @endif
 
         {{-- ==================================================== status --}}
@@ -19,29 +19,38 @@
              working surface (status + toggles) and folds the one-time
              reading matter into closed disclosures. Before the first
              connection the setup guide opens instead. --}}
-        @if ($connected)
+        @if ($clients->isNotEmpty())
             <section class="card mb-3">
                 <div class="flex flex-wrap items-center gap-3">
-                    <span class="pill" data-status="good">{{ __('Connected') }}</span>
-                    <p class="text-sm text-secondary">
-                        {{ $lastUsed
-                            ? __('Last used :when.', ['when' => \Carbon\Carbon::parse($lastUsed)->diffForHumans()])
-                            : __('Not used yet.') }}
-                    </p>
-                    {{-- Destructive-ish, so a worded confirm step; the
-                         consequence is stated exactly when it matters. --}}
-                    <form method="POST" action="{{ route('connect.disconnect') }}" class="ml-auto" x-data="{ confirm: false }">
-                        @csrf
-                        <span x-show="!confirm">
-                            <button type="button" class="btn btn-ghost btn-sm" @click="confirm = true">{{ __('Disconnect') }}</button>
-                        </span>
-                        <span x-show="confirm" x-cloak class="flex items-center gap-2 text-sm text-secondary">
-                            {{ __('Revoke every access token right now?') }}
-                            <button type="submit" class="btn btn-sm">{{ __('Yes, disconnect') }}</button>
-                            <button type="button" class="btn btn-ghost btn-sm" @click="confirm = false">{{ __('Cancel') }}</button>
-                        </span>
-                    </form>
+                    <p class="card-title">{{ __('Connected apps') }}</p>
+                    @if ($clients->count() > 1)
+                        <x-confirm-form class="ml-auto" :action="route('connect.disconnect')"
+                                        :label="__('Disconnect all')"
+                                        :ask="__('Revoke every access token right now?')"
+                                        :yes="__('Yes, disconnect')" />
+                    @endif
                 </div>
+                <ul class="mt-3 divide-y divide-[var(--hairline)]">
+                    @foreach ($clients as $client => $lastUsed)
+                        <li class="flex flex-wrap items-center gap-x-3 gap-y-2 py-3 first:pt-0 last:pb-0">
+                            <div class="min-w-0 grow basis-40">
+                                <p class="text-sm font-semibold text-primary">{{ $client }}</p>
+                                <p class="text-xs text-muted">
+                                    {{ $lastUsed
+                                        ? __('Last used :when.', ['when' => $lastUsed->diffForHumans()])
+                                        : __('Not used yet.') }}
+                                </p>
+                            </div>
+                            <x-confirm-form :action="route('connect.disconnect')"
+                                            :label="__('Disconnect')"
+                                            :name="__('Disconnect :client', ['client' => $client])"
+                                            :ask="__('Disconnect right now?')"
+                                            :yes="__('Yes, disconnect')">
+                                <input type="hidden" name="client" value="{{ $client }}">
+                            </x-confirm-form>
+                        </li>
+                    @endforeach
+                </ul>
             </section>
         @else
             <section class="card mb-3">
@@ -70,7 +79,7 @@
                 @foreach (\App\Models\ConnectorSettings::permissions() as $field => $permission)
                     <label class="flex items-start gap-3">
                         <input type="checkbox" name="{{ $field }}" value="1" @checked($settings->{$field})
-                               class="mt-0.5 h-4 w-4 accent-current">
+                               class="mt-0.5 h-4 w-4 shrink-0 accent-current">
                         <span>
                             <span class="block text-sm font-semibold text-primary">{{ $permission['label'] }}</span>
                             <span class="block text-xs text-muted leading-relaxed">{{ $permission['hint'] }}</span>
@@ -98,22 +107,15 @@
 
                 <ul class="mt-3 space-y-2.5">
                     @foreach ($guidelines as $guideline)
-                        <li class="flex items-start gap-3">
-                            <span class="flex-1 text-sm text-secondary leading-relaxed">
+                        <li class="flex flex-wrap items-start gap-x-3 gap-y-2">
+                            <span class="min-w-0 grow basis-40 text-sm text-secondary leading-relaxed">
                                 <span class="text-muted">[g{{ $guideline->id }}]</span>
                                 {{ $guideline->guideline }}
                             </span>
-                            <form method="POST" action="{{ route('connect.guidelines.delete', $guideline) }}" x-data="{ confirm: false }">
-                                @csrf
-                                <span x-show="!confirm">
-                                    <button type="button" class="btn btn-ghost btn-sm" aria-label="{{ __('Delete guideline') }}" @click="confirm = true">{{ __('Delete') }}</button>
-                                </span>
-                                <span x-show="confirm" x-cloak class="flex items-center gap-2 text-sm text-secondary">
-                                    {{ __('Delete for good?') }}
-                                    <button type="submit" class="btn btn-sm">{{ __('Yes') }}</button>
-                                    <button type="button" class="btn btn-ghost btn-sm" @click="confirm = false">{{ __('Cancel') }}</button>
-                                </span>
-                            </form>
+                            <x-confirm-form :action="route('connect.guidelines.delete', $guideline)"
+                                            :label="__('Delete')"
+                                            :name="__('Delete guideline')"
+                                            :ask="__('Delete for good?')" />
                         </li>
                     @endforeach
                 </ul>
@@ -127,7 +129,7 @@
              rather than a scripted tablist so the steps are readable
              before the bundle loads and wherever it does not; see
              .client-picker in app.css for the no-:has() fallback. --}}
-        <details class="card disclosure mt-3" @unless ($connected) open @endunless>
+        <details class="card disclosure mt-3" @if ($clients->isEmpty()) open @endif>
             <summary class="card-title">{{ __('Set up the connection') }}</summary>
             <div class="client-picker mt-3">
                 <fieldset>
