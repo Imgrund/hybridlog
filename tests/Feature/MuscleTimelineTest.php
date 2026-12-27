@@ -178,6 +178,19 @@ class MuscleTimelineTest extends TestCase
         $this->assertSame([false, false, false, true, false, false], array_column($timeline['sessions'], 'measured'));
     }
 
+    /** Read at five, a session at four is what the muscles are full of, not something to come. */
+    public function test_a_session_before_dawn_counts_from_then_on(): void
+    {
+        $model = $this->model()['timeline'];
+
+        foreach (['2026-06-10' => '05:00', '2026-10-25' => '00:30'] as $day => $clock) {
+            $now = strtotime("{$day} {$clock}");
+            $session = ['at' => $now - 900, 'anchor' => MuscleFreshness::anchor($day), 'zones' => ['QUADRICEPS' => 1.0]];
+
+            $this->assertSame(100.0, MuscleTimeline::loadAt([...$model, 'now' => $now, 'ceiling' => 1.0, 'sessions' => [$session]], 'QUADRICEPS', $now), $day);
+        }
+    }
+
     public function test_an_empty_mirror_has_no_axis(): void
     {
         $this->assertNull(app(MuscleFreshness::class)->compute(collect(), collect())['timeline']);

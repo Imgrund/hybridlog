@@ -34,6 +34,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A session before six in the morning counts at once.** The map, the chat
+  and the model behind them took it in from six o'clock on, and called its
+  muscles fresh until then.
 - **A Garmin that throttles the sign-in no longer reads as an expired
   session.** The run stops there instead, the way it already did when the
   throttle set in later on, and the dashboard asks nobody to sign in again.

@@ -47,8 +47,12 @@ class MuscleFreshness
      */
     public const FREE_FROM = self::FRESH_FROM - 0.5;
 
-    /** How long before its anchor a session already counts; see anchor(). */
-    public const LEAD_HOURS = 12;
+    /**
+     * How long before its anchor a session already counts, see anchor():
+     * from the midnight of its day, on the one of twenty-five hours too, and
+     * never as early as the evening before, which the ceiling is read at.
+     */
+    public const LEAD_HOURS = 19;
 
     /** After this a session has decayed past anything the map could show. */
     public const MEMORY_HOURS = 288;
