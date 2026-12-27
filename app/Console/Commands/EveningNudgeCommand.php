@@ -54,7 +54,8 @@ class EveningNudgeCommand extends Command
             return;
         }
 
-        $woken = $push->wakeAll($athlete->pushSubscriptions()->get(), 'nudge');
+        $woken = PushSend::once(PushSend::KIND_NUDGE, $athlete,
+            fn (): int => $push->wakeAll($athlete->pushSubscriptions()->get(), 'nudge'));
 
         if ($woken === 0) {
             $this->warn('user '.$athlete->id.': evening nudge not delivered to any device');
@@ -62,7 +63,6 @@ class EveningNudgeCommand extends Command
             return;
         }
 
-        PushSend::record(PushSend::KIND_NUDGE, $woken, $athlete);
         $this->info(sprintf('user %d: evening nudge sent to %d device(s)', $athlete->id, $woken));
     }
 }

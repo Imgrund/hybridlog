@@ -115,15 +115,18 @@ reinterpreting it.
 
 ## Notifications (optional: the morning verdict on the phone)
 
-Four things push, all composed from the mirror at the moment they are
+Five things push, all composed from the mirror at the moment they are
 shown. The morning briefing after the first fetch of the day: readiness,
 the verdict, and up to three focus lines (open recovery time, a load
-ratio outside its corridor, the most loaded muscle zone). The health
-alerts, when the morning numbers trip the illness pattern. An evening
-nudge only while the bedtime window is drifting. And a Sunday reminder
-whose tap opens the chat with the weekly-report prompt, because the
-report itself is the model's job, not this server's. Entirely optional;
-the dashboard says everything without them.
+ratio outside its corridor, the most loaded muscle zone). Word of a
+session, minutes after the watch has synced it: the muscles it holds
+back, the hour each is ready again and what they are ready for now; its
+tap opens the body map on that session. The health alerts, when the
+morning numbers trip the illness pattern. An evening nudge only while the
+bedtime window is drifting. And a Sunday reminder whose tap opens the chat
+with the weekly-report prompt, because the report itself is the model's
+job, not this server's. Entirely optional; the dashboard says everything
+without them.
 
 There is no shared key pair: the public half of the pair is the identity
 every browser subscription on this installation is bound to. The
@@ -144,10 +147,11 @@ to be on the home screen before iOS offers notifications at all (Share,
 condition rather than this project's.
 
 When it stays quiet is the more useful half. Each sender fires at most
-once a day, and only while it has something to say: no briefing without
-today's data, no nudge while the bedtime holds, no alert without the
-pattern. A briefing built on yesterday's readiness would be a confident
-sentence about the wrong day, so silence is the honest answer then.
+once a day, or once per session, and only while it has something to say:
+no briefing without today's data, nothing about a walk, no nudge while
+the bedtime holds, no alert without the pattern. A briefing built on
+yesterday's readiness would be a confident sentence about the wrong day,
+so silence is the honest answer then.
 
 The notification itself carries no payload. It wakes the service worker
 (`public/sw.js`) empty, which then asks this dashboard what to say, so

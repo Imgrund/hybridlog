@@ -71,7 +71,9 @@ export function bodyMap({ zones, systems, statusLabels, timeline, scale, locale,
         /* The moment on screen, in epoch seconds; null is now. */
         at: null,
         playing: false,
-        /* The session the playback has just passed. */
+        /* The session the playback has just passed, or the one a
+           notification has led to: its mark stands out and the figure
+           shows where it hit. */
         struck: null,
         /* Per zone at that moment: load, ramp, fill, freshness, band. */
         readings: {},
@@ -97,6 +99,8 @@ export function bodyMap({ zones, systems, statusLabels, timeline, scale, locale,
                 else this.toNow();
             });
             this.read();
+            const told = new URLSearchParams(window.location.search).get('session');
+            this.struck = timeline?.sessions.findLast(({ id }) => id === told) ?? null;
         },
 
         /* ------------------------------------------------------- time */

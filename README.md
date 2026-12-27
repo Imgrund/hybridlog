@@ -219,7 +219,8 @@ queue, roughly a quarter of an hour, with the page filling in as the
 history lands. Ninety days is about the minimum for the models to say
 anything, since the HRV baseline needs three weeks of nights and the load
 ratios a rolling six weeks. From then on the scheduler fetches three
-times a day and the *Fetch from Garmin* button fetches on demand.
+times a day, looks every quarter of an hour in between whether a new
+session has arrived, and the *Fetch from Garmin* button fetches on demand.
 
 Every command works on one athlete (`--tenant <user id>`, the owner where
 left out). Details, backfills and the manual login are in

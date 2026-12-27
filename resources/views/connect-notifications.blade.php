@@ -13,7 +13,7 @@
         {{-- ============================================== what it is for --}}
         <section class="card mb-3">
             <p class="text-sm text-secondary leading-relaxed">
-                {{ __('Four notifications, each tied to a moment the data is worth a glance: a short morning briefing after the first fetch, an evening nudge that only speaks when the bedtime has been drifting, the morning health alerts, and a Sunday reminder that opens the chat with the weekly-report prompt ready to send. Each one stays quiet when it has nothing honest to say.') }}
+                {{ __('Five notifications, each tied to a moment the data is worth a glance: after the morning fetch, after a session, before a bedtime that has been drifting, on morning numbers that trip an alert, and on Sunday for the weekly report. Each one stays quiet when it has nothing honest to say.') }}
             </p>
             <p class="mt-2 text-sm text-secondary leading-relaxed">
                 {{ __('Entirely optional. Everything a notification would say is on the dashboard anyway; this channel only shortens the way there.') }}
@@ -120,6 +120,7 @@
             <summary class="card-title">{{ __('When it notifies, and when it stays quiet') }}</summary>
             <ul class="mt-3 list-disc space-y-1 pl-5 text-sm text-secondary leading-relaxed">
                 <li>{{ __('The morning briefing comes once a day after the morning fetch: readiness, the verdict, one focus. It stays quiet on a morning Garmin has not delivered today\'s data yet.') }}</li>
+                <li>{{ __('A session is reported once, usually within a quarter of an hour after the watch has synced it: the muscles it loaded, the hour each is ready again and what they are ready for now. Its tap opens the body map on that session. A walk sends nothing, because it loads no muscle.') }}</li>
                 <li>{{ __('The evening nudge comes at most once a day, and only when the bedtime has drifted far enough that there is a window worth naming. An evening whose sleep window is holding sends nothing, which is the usual evening.') }}</li>
                 <li>{{ __('Health alerts fire only while one of the three morning threshold rules is broken, once per rule and day.') }}</li>
                 <li>{{ __('The weekly reminder comes on Sunday evening. Its tap opens the chat app with the report prompt prepared; the reminder expires with its Sunday, because the report itself lives in the chat and leaves no trace here.') }}</li>

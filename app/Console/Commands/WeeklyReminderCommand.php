@@ -56,7 +56,8 @@ class WeeklyReminderCommand extends Command
             return;
         }
 
-        $woken = $push->wakeAll($athlete->pushSubscriptions()->get(), 'weeklyreport');
+        $woken = PushSend::once(PushSend::KIND_WEEKLY, $athlete,
+            fn (): int => $push->wakeAll($athlete->pushSubscriptions()->get(), 'weeklyreport'));
 
         if ($woken === 0) {
             $this->warn('user '.$athlete->id.': weekly report reminder not delivered to any device');
@@ -64,7 +65,6 @@ class WeeklyReminderCommand extends Command
             return;
         }
 
-        PushSend::record(PushSend::KIND_WEEKLY, $woken, $athlete);
         $this->info(sprintf('user %d: weekly report reminder sent to %d device(s)', $athlete->id, $woken));
     }
 }

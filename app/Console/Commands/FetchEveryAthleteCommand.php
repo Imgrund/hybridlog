@@ -2,10 +2,8 @@
 
 namespace App\Console\Commands;
 
-use App\Garmin\Mirror;
-use App\Models\User;
+use App\Garmin\GarminSession;
 use Illuminate\Console\Command;
-use Illuminate\Support\Facades\DB;
 use Throwable;
 
 /**
@@ -31,8 +29,9 @@ use Throwable;
  *
  * The one exception is Garmin throttling the client: that belongs to the
  * source address, so it is every athlete's problem at once, and the loop
- * stops rather than feed it. The next slot arrives hours later, which is
- * the backoff.
+ * stops rather than feed it. The next slot arrives hours later and the
+ * looks in between hold off as well (App\Garmin\LookPause), which is the
+ * backoff.
  */
 class FetchEveryAthleteCommand extends Command
 {
@@ -43,7 +42,7 @@ class FetchEveryAthleteCommand extends Command
 
     public function handle(): int
     {
-        $tenants = $this->connectedTenants();
+        $tenants = GarminSession::athletes()->modelKeys();
 
         if ($tenants === []) {
             // Not a failure. A fresh installation has nobody signed in to
@@ -86,44 +85,5 @@ class FetchEveryAthleteCommand extends Command
         }
 
         return self::SUCCESS;
-    }
-
-    /**
-     * The athletes with a stored Garmin session, oldest account first.
-     *
-     * A session is what makes a fetch possible at all, so the list comes
-     * from there rather than from the users table: an account that has
-     * never connected would otherwise cost a process launch and a failed
-     * login three times a day, and count as a failure in the log.
-     *
-     * Intersected with the users table all the same. A session row
-     * outlives the account it belonged to (deleting a user does not
-     * reach into the mirror), and fetching for an id nobody holds would
-     * quietly rebuild a deleted athlete's schema.
-     *
-     * @return list<int>
-     */
-    private function connectedTenants(): array
-    {
-        // The session table is one schema over from every mirror and no
-        // tenant's reader may see it, so this reads as the login role.
-        Mirror::unpin();
-
-        $sessions = DB::connection('garmin')
-            ->table('garmin_private.garmin_session')
-            ->pluck('id')
-            ->map(intval(...))
-            ->all();
-
-        if ($sessions === []) {
-            return [];
-        }
-
-        return User::query()
-            ->whereIn('id', $sessions)
-            ->orderBy('id')
-            ->pluck('id')
-            ->map(intval(...))
-            ->all();
     }
 }

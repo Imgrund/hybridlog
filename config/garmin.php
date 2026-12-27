@@ -69,6 +69,17 @@ return [
         ))),
 
         /*
+         * Minutes between two looks for a session the mirror does not hold
+         * yet, see App\Console\Commands\LookAtGarminCommand. Never closer
+         * than five, because Garmin's web API is not ours to lean on, and
+         * never further than thirty, because a wider step no longer fits the
+         * hour evenly. 0 leaves the fetching to the times above.
+         */
+        'look_minutes' => ($minutes = (int) env('GARMIN_LOOK_MINUTES', 15)) > 0
+            ? max(5, min(30, $minutes))
+            : 0,
+
+        /*
          * How far back the first fetch of a newly connected athlete
          * reaches. Ninety days because that is what the dashboard opens
          * on: a shorter history would leave the default range visibly

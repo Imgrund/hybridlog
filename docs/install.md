@@ -110,6 +110,15 @@ fetcher, and Laravel's scheduler (`schedule:work`) holds the times from
 `GARMIN_FETCH_TIMES`. Both processes have to be running, otherwise the
 refresh button enqueues a fetch that nothing picks up.
 
+Between those times `garmin:look` looks every quarter of an hour, from
+seven in the morning to midnight, whether Garmin holds a session the
+mirror does not, and fetches today and yesterday only if it does. A look
+costs a sign-in and two requests where a run costs some forty.
+`GARMIN_LOOK_MINUTES` sets the distance (5 to 30), 0 switches the looks
+off. After a run that failed they hold off for two hours: for the athlete
+whose session no longer works, or for everybody where Garmin throttles
+the address.
+
 `GARMIN_FETCH_COMMAND` is how the fetcher is invoked; empty means the
 virtualenv above. `GARMIN_FETCH_TIMEOUT` (900 s) is when a running fetch
 is killed, and the queue worker's own `--timeout` has to stay above it.

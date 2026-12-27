@@ -4,14 +4,17 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 
 /**
- * One row per user and companion push that reached a device (morning
- * briefing, evening nudge, weekly reminder): the once-per-day ledger
- * behind the three scheduled push commands, and the freshness anchor the
- * push feed reads. Append-only, so there is no updated_at.
+ * One row per user and companion push that reached a device: the ledger
+ * that keeps the morning briefing, the evening nudge and the weekly
+ * reminder to once a day and the word on a session to once per session, and
+ * the freshness anchor the push feed reads. A row only ever changes in the
+ * moment it is written, see once(), so there is no updated_at.
  */
 class PushSend extends Model
 {
@@ -23,12 +26,15 @@ class PushSend extends Model
 
     public const KIND_WEEKLY = 'weekly';
 
-    protected $fillable = ['user_id', 'kind', 'date', 'sent_at', 'devices'];
+    public const KIND_SESSION = 'session';
+
+    protected $fillable = ['user_id', 'kind', 'date', 'sent_at', 'devices', 'activity_id'];
 
     protected $casts = [
         'date' => 'date',
         'sent_at' => 'datetime',
         'devices' => 'integer',
+        'activity_id' => 'integer',
     ];
 
     /** Only this user's sends; every read goes through it. */
@@ -44,14 +50,57 @@ class PushSend extends Model
             ->where('kind', $kind)->whereDate('date', now()->toDateString())->first();
     }
 
-    public static function record(string $kind, int $devices, User $user): self
+    /**
+     * Rings for this kind of push at most once, which is once a day or, for
+     * word of a session, once per session. Returns how many devices took it.
+     *
+     * The row is written before the phone rings rather than after it: the
+     * phone asks the feed what to say within moments, and two runs that end
+     * together must not ring twice. A ring that reached no device takes its
+     * row back, so the next run tries again; one that broke off leaves it,
+     * because a push too few is easier to live with than one that repeats.
+     *
+     * @param  callable(): int  $ring
+     * @param  list<int|null>  $activityIds
+     */
+    public static function once(string $kind, User $user, callable $ring, array $activityIds = [null]): int
     {
-        return static::create([
+        $now = now();
+
+        $booked = static::query()->toBase()->insertOrIgnoreReturning(array_map(fn (?int $activityId): array => [
             'user_id' => $user->id,
             'kind' => $kind,
-            'date' => now()->toDateString(),
-            'sent_at' => now(),
-            'devices' => $devices,
-        ]);
+            'date' => $now->toDateString(),
+            'sent_at' => $now,
+            'devices' => 0,
+            'activity_id' => $activityId,
+            'created_at' => $now,
+        ], $activityIds), ['id']);
+
+        if ($booked->isEmpty()) {
+            return 0;
+        }
+
+        $devices = $ring();
+        $rows = static::query()->whereKey($booked->pluck('id'));
+        $devices > 0 ? $rows->update(['devices' => $devices]) : $rows->delete();
+
+        return $devices;
+    }
+
+    /**
+     * What the newest word on a session was about, if it went out since then.
+     *
+     * @return Collection<int, self>
+     */
+    public static function latestSessions(User $user, CarbonInterface $since): Collection
+    {
+        $sends = static::query()->for($user)
+            ->where('kind', self::KIND_SESSION)
+            ->where('sent_at', '>=', $since)
+            ->orderByDesc('sent_at')
+            ->get();
+
+        return $sends->where('sent_at', $sends->first()?->sent_at);
     }
 }

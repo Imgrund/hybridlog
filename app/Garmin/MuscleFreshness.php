@@ -98,6 +98,17 @@ class MuscleFreshness
         return (float) ($config['zone_half_life_hours'][$zone] ?? $config['half_life_hours']);
     }
 
+    /**
+     * The model over the mirror as it stands, from the same 90 days of sets
+     * and 400 days of activities the dashboard feeds it. Same input, same
+     * numbers: the map, the chat and the phone can never disagree about a
+     * zone.
+     */
+    public function today(GarminData $garmin): array
+    {
+        return $this->compute($garmin->strengthSets(90), $garmin->activities(400));
+    }
+
     public function compute(Collection $sets, Collection $activities): array
     {
         $config = config('muscle_map');

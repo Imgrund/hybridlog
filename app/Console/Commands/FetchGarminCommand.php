@@ -2,8 +2,10 @@
 
 namespace App\Console\Commands;
 
+use App\Garmin\LookPause;
 use App\Models\AthleteProfile;
 use App\Models\User;
+use App\Push\SessionNotice;
 use App\Tenancy\ActingUser;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Process;
@@ -23,6 +25,10 @@ use Illuminate\Support\Facades\Process;
  * both keyed by it. Left out it is the installation owner, which is who
  * a bare `artisan garmin:fetch` has always meant; garmin:fetch-all is
  * what names everybody in turn.
+ *
+ * Every run passes through here, whoever started it, which is why this is
+ * also where a session that has just arrived gets announced, and where a
+ * run that failed has the looks in between hold off for a while.
  */
 class FetchGarminCommand extends Command
 {
@@ -37,11 +43,12 @@ class FetchGarminCommand extends Command
     protected $signature = 'garmin:fetch
         {--tenant= : Fetch for this user id instead of the installation owner}
         {--days= : Fetch the last N days instead of the fetcher\'s default of 7}
-        {--backfill= : Fetch from YYYY-MM-DD until today}';
+        {--backfill= : Fetch from YYYY-MM-DD until today}
+        {--only-if= : Look first, and fetch only for a new "activity" or a new "upload" from the watch}';
 
     protected $description = 'Fetch fresh data from Garmin Connect into one athlete\'s mirror';
 
-    public function handle(): int
+    public function handle(SessionNotice $notice, LookPause $pause): int
     {
         $command = trim((string) config('garmin.fetch.command'));
 
@@ -51,7 +58,8 @@ class FetchGarminCommand extends Command
             return self::FAILURE;
         }
 
-        $arguments = $this->fetcherArguments();
+        $tenant = $this->tenant();
+        $arguments = $tenant === null ? null : $this->fetcherArguments($tenant);
 
         if ($arguments === null) {
             return self::FAILURE;
@@ -59,9 +67,9 @@ class FetchGarminCommand extends Command
 
         // Shell string rather than an argument list, because the command is
         // configured as one ("python3 /app/fetcher/fetch.py") and cannot be
-        // split into program and arguments without guessing. The two values
-        // that reach it from outside are validated above, so nothing here
-        // can carry a shell metacharacter.
+        // split into program and arguments without guessing. The values that
+        // reach it from outside are validated above, so nothing here can
+        // carry a shell metacharacter.
         $result = Process::path(base_path())
             ->timeout((int) config('garmin.fetch.timeout'))
             ->run(
@@ -74,30 +82,47 @@ class FetchGarminCommand extends Command
         // and fetch.py already exits non-zero on a broken login. Throttling
         // is the one code that survives the trip distinguishably.
         if (! $result->successful()) {
-            return $result->exitCode() === self::RATE_LIMITED ? self::RATE_LIMITED : self::FAILURE;
+            $throttled = $result->exitCode() === self::RATE_LIMITED;
+            $pause->begin($throttled ? null : $tenant);
+
+            return $throttled ? self::RATE_LIMITED : self::FAILURE;
         }
+
+        $pause->end($tenant);
+        $this->announce($tenant, $notice);
 
         return self::SUCCESS;
     }
 
     /**
+     * Word on a session this run has brought. The data is in the mirror
+     * whatever happens here, so what goes wrong is reported and fails nothing.
+     */
+    private function announce(int $tenant, SessionNotice $notice): void
+    {
+        $devices = rescue(function () use ($tenant, $notice): int {
+            $athlete = User::findOrFail($tenant);
+
+            return ActingUser::for($athlete, fn (): int => $notice->announce($athlete));
+        }, 0);
+
+        if ($devices > 0) {
+            $this->info(sprintf('user %d: word of a session sent to %d device(s)', $tenant, $devices));
+        }
+    }
+
+    /**
      * The options, validated into fetcher arguments.
      *
-     * Validated because the result is handed to a shell. Both are typed
+     * Validated because the result is handed to a shell. They are typed
      * by hand on an artisan invocation today, but a command's options are
      * exactly the kind of thing a later caller passes through from
-     * somewhere less trustworthy, and the check costs two regexes.
+     * somewhere less trustworthy, and the check costs a few comparisons.
      *
      * @return list<string>|null null when an option was malformed
      */
-    private function fetcherArguments(): ?array
+    private function fetcherArguments(int $tenant): ?array
     {
-        $tenant = $this->tenant();
-
-        if ($tenant === null) {
-            return null;
-        }
-
         $arguments = ['--tenant='.$tenant];
 
         $days = (string) $this->option('days');
@@ -120,6 +145,17 @@ class FetchGarminCommand extends Command
             }
 
             $arguments[] = '--backfill='.$backfill;
+        }
+
+        $onlyIf = (string) $this->option('only-if');
+        if ($onlyIf !== '') {
+            if (! in_array($onlyIf, ['activity', 'upload'], true)) {
+                $this->error('--only-if takes "activity" or "upload".');
+
+                return null;
+            }
+
+            $arguments[] = '--only-if='.$onlyIf;
         }
 
         // The athlete's own sky, when they have named one. Passed on the

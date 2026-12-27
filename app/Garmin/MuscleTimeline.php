@@ -2,6 +2,8 @@
 
 namespace App\Garmin;
 
+use Illuminate\Support\Carbon;
+
 /**
  * The freshness model as a function of time instead of as one reading.
  *
@@ -104,6 +106,60 @@ final class MuscleTimeline
         return $left <= $target
             ? $anchor
             : $anchor + (int) round($timeline['halfLife'][$zone] * 3600 * log($left / $target, 2));
+    }
+
+    /**
+     * The sessions behind these activities, oldest first: none for one that
+     * loads no muscle, two for one that ran past midnight.
+     *
+     * @param  list<int>  $activityIds
+     * @return list<array<string, mixed>>
+     */
+    public static function sessionsOf(array $timeline, array $activityIds): array
+    {
+        return array_values(array_filter(
+            $timeline['sessions'],
+            fn (array $session): bool => in_array((int) $session['id'], $activityIds, true),
+        ));
+    }
+
+    /**
+     * What sessions put on each zone between them, strongest first.
+     *
+     * @param  list<array{zones: array<string, float>}>  $sessions
+     * @return array<string, float>
+     */
+    public static function loadOf(array $sessions): array
+    {
+        $load = [];
+        foreach ($sessions as $session) {
+            foreach ($session['zones'] as $zone => $points) {
+                $load[$zone] = ($load[$zone] ?? 0.0) + $points;
+            }
+        }
+        arsort($load);
+
+        return $load;
+    }
+
+    /**
+     * The hour a forecast is named by. Rounded up: the model does not know
+     * minutes, and the zone has to be free at the hour named.
+     */
+    public static function hour(array $timeline, int $freeAt): Carbon
+    {
+        return Carbon::createFromTimestamp($freeAt, $timeline['tz'])->ceilHour();
+    }
+
+    /**
+     * The same in the words the page uses for it: "Mo 23 Uhr". Said the same
+     * way by clock() in resources/js/body-insights.js.
+     */
+    public static function clock(array $timeline, int $freeAt): string
+    {
+        $at = self::hour($timeline, $freeAt);
+
+        return __(':day :hour:00', ['day' => $at->isoFormat('dd'), 'hour' => $at->hour]);
     }
 
     private static function accumulated(array $timeline, string $zone, int $t): float

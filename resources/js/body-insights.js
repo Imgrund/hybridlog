@@ -19,7 +19,7 @@ function momentOf(state) {
     return current;
 }
 
-/* BodyMap::clock(): to the hour, rounded up, in the words the server prints. */
+/* MuscleTimeline::clock(): to the hour, rounded up, in the words the server prints. */
 function clockIn(timeline, words) {
     const parts = new Intl.DateTimeFormat('en-US', {
         timeZone: timeline?.tz, weekday: 'short', hour: 'numeric', minute: 'numeric', second: 'numeric', hourCycle: 'h23',

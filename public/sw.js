@@ -10,10 +10,10 @@
  * shown rather than when it was queued, so an item dealt with from the
  * dashboard in the meantime stays quiet.
  *
- * The feed answers with one item of one kind: a stress window, the
- * morning briefing, the evening nudge, a health alert or the weekly
- * report reminder. This worker does not know the kinds apart and does
- * not need to: title, body and target URL arrive decided.
+ * The feed answers with one item of one kind: the morning briefing, word
+ * of a session, the evening nudge, a health alert or the weekly report
+ * reminder. This worker does not know the kinds apart and does not need
+ * to: title, body and target URL arrive decided.
  *
  * Deliberately no asset caching. Offline is not what this is for, the
  * dashboard is a live view of a mirror, and a cache of hashed Vite bundles

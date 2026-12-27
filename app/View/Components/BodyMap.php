@@ -347,20 +347,10 @@ class BodyMap extends Component
         return array_values($days);
     }
 
-    /**
-     * When a zone holds nothing back any more, in the words the page uses
-     * for it: "frei" or "Mo 23 Uhr". To the hour and rounded up: the model
-     * does not know minutes, and the zone has to be free at the hour named.
-     * Said the same way by clock() in resources/js/body-insights.js.
-     */
+    /** When a zone holds nothing back any more: "frei" or "Mo 23 Uhr". */
     public function clock(int $freeAt): string
     {
-        if ($freeAt <= $this->timeline['now']) {
-            return __('ready');
-        }
-        $at = Carbon::createFromTimestamp($freeAt, $this->timeline['tz'])->ceilHour();
-
-        return __(':day :hour:00', ['day' => $at->isoFormat('dd'), 'hour' => $at->hour]);
+        return $freeAt <= $this->timeline['now'] ? __('ready') : MuscleTimeline::clock($this->timeline, $freeAt);
     }
 
     /** A day on the axis the way its column is named, "Mo 14.12.". */
