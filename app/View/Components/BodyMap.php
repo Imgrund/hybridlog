@@ -385,6 +385,66 @@ class BodyMap extends Component
     }
 
     /**
+     * The words resources/js/body-stage.js writes beside the figure.
+     *
+     * @return array{sides: list<string>, free: string, sets: array{string, string}, days: array{string, string}, onDays: array{string, string}, loaded: string, minutes: string, zone: string}
+     */
+    public function stageWords(): array
+    {
+        return [
+            'sides' => [__('Front view'), __('Right side'), __('Back view'), __('Left side')],
+            'free' => __('ready :day :hour:00'),
+            // What is counted in a window, for one of it and for more.
+            'sets' => [__('1 set'), __(':sets sets')],
+            'days' => [__('1 day'), __(':days days')],
+            'onDays' => [__('on one day'), __('on :days days')],
+            'loaded' => __('with load'),
+            'minutes' => __(':minutes min'),
+            'zone' => __(':zone: :band, :percent % fresh'),
+        ];
+    }
+
+    /**
+     * The time axis the way it is drawn, on the page and in a chat: its days
+     * and its sessions in percent of its length, a session as high as its
+     * load against the heaviest one. Days are named in the words of the
+     * reader, in the zone they were trained in: two letters where they fit,
+     * the first of them where they do not.
+     *
+     * @return array{now: float, days: list<array{left: float, width: float, name: array{string, string}, today: bool, ahead: bool, week: bool}>, marks: list<array{id: string, left: float, rise: float, family: string}>}
+     */
+    public function axis(): array
+    {
+        ['from' => $from, 'now' => $now, 'to' => $to, 'tz' => $tz, 'days' => $days] = $this->timeline;
+        $share = fn (int $seconds): float => round(100 * $seconds / ($to - $from), 3);
+        $sessions = array_filter($this->timeline['sessions'], fn (array $session): bool => $session['at'] >= $from);
+        $points = fn (array $session): float => array_sum($session['zones']);
+        $heaviest = max([1, ...array_map($points, $sessions)]);
+
+        return [
+            'now' => $share($now - $from),
+            'days' => array_map(function (int $day, int $i) use ($days, $from, $to, $tz, $share): array {
+                $name = Carbon::createFromTimestamp($day, $tz)->locale(app()->getLocale())->minDayName;
+
+                return [
+                    'left' => $share($day - $from),
+                    'width' => $share(($days[$i + 1] ?? $to) - $day),
+                    'name' => [mb_substr($name, 0, 1), mb_substr($name, 1)],
+                    'today' => $i === MuscleTimeline::PAST_DAYS,
+                    'ahead' => $i > MuscleTimeline::PAST_DAYS,
+                    'week' => date('N', $day) === '1',
+                ];
+            }, $days, array_keys($days)),
+            'marks' => array_values(array_map(fn (array $session): array => [
+                'id' => $session['id'],
+                'left' => $share(min($session['at'], $now) - $from),
+                'rise' => round($points($session) / $heaviest, 3),
+                'family' => $session['family'],
+            ], $sessions)),
+        ];
+    }
+
+    /**
      * Width of a caption pill, estimated from the glyph count of its two
      * lines. The template draws the pill with this number and the viewBox
      * reserves room with the same one, so the drawn box and the reserved
@@ -471,10 +531,8 @@ class BodyMap extends Component
      * exponent bends the ramp so the range that actually occurs gets the
      * resolution, without touching the order or making the mapping depend
      * on the day: one colour still means one load, today and next month.
-     *
-     * Public because the legend has to place its ticks on the same curve.
      */
-    public static function rampCurve(float $load): float
+    private static function rampCurve(float $load): float
     {
         $load = max(0.0, min(100.0, $load));
         if ($load <= self::NEUTRAL_BELOW) {
@@ -482,6 +540,21 @@ class BodyMap extends Component
         }
 
         return (($load - self::NEUTRAL_BELOW) / (100 - self::NEUTRAL_BELOW)) ** self::RAMP_GAMMA;
+    }
+
+    /**
+     * Where a freshness is written under the legend, in percent of its
+     * strip. On the curve the fills are bucketed by, so the ticks bunch to
+     * the right: most of the strip covers the loads that actually occur.
+     */
+    public static function tickAt(int $freshness): float
+    {
+        $load = 100 - $freshness;
+        $neutral = 100 / (self::RAMP_STEPS + 1);
+
+        return round($load < self::NEUTRAL_BELOW
+            ? $load / self::NEUTRAL_BELOW * $neutral
+            : $neutral + self::rampCurve($load) * (100 - $neutral), 2);
     }
 
     /**

@@ -32,7 +32,7 @@ class BodyMapSheetTest extends TestCase
         // One source of truth for the breakpoint: `narrow` comes from a
         // media query in JS. A second one in CSS would drift, and the sheet
         // would go fixed while the scroll nudge still thought otherwise.
-        $state = (string) file_get_contents(resource_path('js/body-map.js'));
+        $state = (string) file_get_contents(resource_path('js/body-page.js'));
         $this->assertSame(1, substr_count($state, '(max-width: 1023px)'), 'the breakpoint is written down once');
         $this->assertStringContainsString('narrow: window.matchMedia(NARROW).matches', $state);
         $this->assertStringContainsString("x-bind:class=\"{ 'bm-sheet': narrow && sel }\"", $this->render());

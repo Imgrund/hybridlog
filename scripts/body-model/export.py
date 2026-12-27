@@ -1,9 +1,9 @@
 """Step 6: the figure as one glTF, the relief as one grey WebP.
 
 Everything is stored in as few bits as the eye lets it be and then packed
-with meshopt, whose decoder the app already ships. The file is written by
-hand because it uses little of glTF and all of that in one shape, which the
-viewer's own reader (resources/js/body3d/asset.js) relies on.
+with meshopt. The file is written by hand because it uses little of glTF and
+all of that in one shape, which the viewer's own reader and unpacker
+(resources/js/body3d/asset.js, unpack.js) rely on.
 """
 import json
 import struct

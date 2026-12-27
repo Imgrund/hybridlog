@@ -31,6 +31,17 @@
 	@immutable path /build/assets/*
 	header @immutable Cache-Control "public, max-age=31536000, immutable"
 
+	# The body map a chat shows is a page on an address of the chat's own,
+	# and a browser hands a script, a typeface or a model to another address
+	# only where the file says that it may. These are the same for everybody
+	# and carry nobody's data. The page's own script and styles keep their
+	# names, because a chat may hold on to the page for longer than a deploy
+	# lasts, so they are asked about every time.
+	@chat path /build/chat.js /build/chat.css
+	header @chat Cache-Control "no-cache"
+	@shared path /build/assets/* /build/chat.js /build/chat.css
+	header @shared Access-Control-Allow-Origin "*"
+
 	# The icons and the manifest keep their names across deploys, so they get
 	# a day rather than a year: long enough to stay out of the way, short
 	# enough that a replaced icon appears without anyone clearing a cache.

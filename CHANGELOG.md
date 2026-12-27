@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **The body stands in the chat.** Ask Claude what you can train today, and
+  the 3D body of the dashboard comes with the answer: turn it, tap a muscle,
+  run two weeks of training back and forth, enlarge it. It is an
+  [MCP App](https://modelcontextprotocol.io/extensions/apps/overview), so
+  every chat that can show those draws it, and one that cannot gets the words
+  it always got. It passes the switches at `/connect` like the answer it
+  comes with. `get-muscle-map-tool` takes the language of the conversation
+  as `locale` and names the muscles in it.
 - **Word of a session reaches the phone minutes after the watch has synced
   it.** The new notification names the muscles it holds back, the hour each
   is ready again and what they are ready for now; its tap opens the body map
@@ -21,7 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   every session since the last look, with the muscles it loaded and the hour
   each is ready again. A check that runs on a schedule passes on the
   `newest_id` it was given last, and gets an empty list where there is
-  nothing to say.
+  nothing to say. It takes `locale` as well.
 - **One AI app can be disconnected while the others stay.** `/connect` lists
   every connected app with its last use and a button of its own.
 
@@ -31,6 +39,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   fetch.** `refresh-data-tool` first asks Garmin whether the watch has
   uploaded anything since the last fetch, and only then walks through a run.
   `force` skips the question, for a session edited in Garmin Connect itself.
+- **The labels beside the 3D body are those of the side you see.** They were
+  the three most loaded muscles of the whole body, and one that faced away
+  left its place empty. Now the three heaviest in sight stand there, and
+  turning the body changes them.
 
 ### Fixed
 

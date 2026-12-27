@@ -11,6 +11,7 @@ use App\Models\ConnectorSettings;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Mcp\Request;
+use Laravel\Mcp\ResponseFactory;
 use Tests\Concerns\SeedsSessions;
 use Tests\TestCase;
 
@@ -30,7 +31,8 @@ class NewSessionsToolTest extends TestCase
     /** @return array<string, mixed> */
     private function answer(string $tool, array $arguments = []): array
     {
-        $response = $this->app->call([new $tool, 'execute'], ['request' => new Request($arguments)]);
+        $answer = $this->app->call([new $tool, 'execute'], ['request' => new Request($arguments)]);
+        $response = $answer instanceof ResponseFactory ? $answer->responses()->sole() : $answer;
 
         return json_decode((string) $response->content(), true);
     }
@@ -50,15 +52,16 @@ class NewSessionsToolTest extends TestCase
         $this->assertSame([1, 2], array_column($this->answer(GetNewSessionsTool::class, ['after_id' => 0])['sessions'], 'id'));
     }
 
-    public function test_it_names_the_hours_the_muscle_map_names(): void
+    public function test_it_names_the_muscles_and_hours_the_muscle_map_names(): void
     {
         $this->seedSession(1);
 
-        $muscles = $this->answer(GetNewSessionsTool::class)['sessions'][0]['muscles'];
-        $map = $this->answer(GetMuscleMapTool::class)['zones'];
+        $muscles = $this->answer(GetNewSessionsTool::class, ['locale' => 'de'])['sessions'][0]['muscles'];
+        $map = $this->answer(GetMuscleMapTool::class, ['locale' => 'de'])['zones'];
 
-        $this->assertSame('QUADRICEPS', $muscles[0]['zone']);
+        $this->assertSame('Quadrizeps', $muscles[0]['label']);
         foreach ($muscles as $muscle) {
+            $this->assertSame($map[$muscle['zone']]['label'], $muscle['label']);
             $this->assertSame($map[$muscle['zone']]['freshness'], $muscle['freshness']);
             $this->assertSame($map[$muscle['zone']]['recovers_at'] ?? null, $muscle['recovers_at'] ?? null);
         }

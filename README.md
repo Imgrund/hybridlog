@@ -89,7 +89,7 @@ Fourteen tools and one prompt. The right-hand column is the switch at
 | `get-health-summary-tool` | the current picture in one call: readiness, sleep, load, data freshness | Read health data |
 | `get-new-sessions-tool` | what has arrived since the last look: each new session with the muscles it loaded and the hour each is ready again | Read health data |
 | `get-insights-tool` | the app's own verdict per body system, with the recommendation and the early illness pattern | Read health data, Read body metrics |
-| `get-muscle-map-tool` | per-zone freshness, weekly volume per zone, what to train today | Read health data |
+| `get-muscle-map-tool` | per-zone freshness, weekly volume per zone, what to train today, and the body itself in a chat that can show it | Read health data |
 | `get-training-load-tool` | CTL/ATL/TSB, the acute:chronic ratio, the weekly stimulus split | Read health data |
 | `get-strength-progress-tool` | week by week per exercise category: reps, tonnage where it was recorded, top weights, what has not moved | Read health data |
 | `get-race-splits-tool` | one session lap by lap: running vs. station work, pace per lap, how far the pace drifted | Read health data |
@@ -101,6 +101,12 @@ Fourteen tools and one prompt. The right-hand column is the switch at
 | `delete-symptom-tool` | takes one off again once it has healed | Log how you feel |
 | `give-feedback-tool` | a correction that becomes a standing guideline for the connector | Process feedback |
 | `weekly-report` (prompt) | drives the Sunday review; the report is the conversation's answer and is stored nowhere | Read health data |
+
+In a chat that can show [MCP Apps](https://modelcontextprotocol.io/extensions/apps/overview),
+as Claude can on the web, on the desktop and on the phone, the muscle map
+comes as the 3D body of the dashboard, in the answer itself: turn it, tap
+a muscle, run two weeks of training back and forth. Everywhere else the
+same numbers arrive as words.
 
 Most of them answer a question the app was built around. Two do not:
 `describe-schema` hands the model the mirror's own tables with the
@@ -266,7 +272,9 @@ has the private path.
 MIT, see [LICENSE](LICENSE). The muscle polygons in
 `resources/data/body-polygons.json` come from the
 [body-highlighter](https://github.com/lahaxearnaud/body-highlighter)
-project family and are MIT-licensed as well.
+project family and are MIT-licensed as well, and so is the reference
+decoder of [meshoptimizer](https://github.com/zeux/meshoptimizer) that
+`resources/js/body3d/unpack.js` follows.
 
 Two bundled assets carry their own terms. The 3D figure, the three files
 in `resources/models/`, is an adaptation of BodyParts3D

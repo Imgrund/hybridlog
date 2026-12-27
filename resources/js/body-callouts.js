@@ -4,9 +4,12 @@
 /* The text is HTML and stays where it is; only the end of its line      */
 /* travels with the body. A label changes its column once its muscle has  */
 /* clearly gone over to the other side, and leaves when the muscle        */
-/* faces away.                                                          */
+/* faces away: the next one in line on this side takes its place.        */
 /* ------------------------------------------------------------------ */
 
+const LABELS = 3;
+/* A reported symptom is never the one that found no room. */
+const SYMPTOMS = 2;
 const GAP = 10;
 const BINS = 24;
 /* How far past the middle a muscle has to be before its label follows. */
@@ -32,7 +35,7 @@ export function createCallouts(view, lines) {
 
     function layout(tags, solid, zones, room) {
         const middle = room.width / 2;
-        const placed = tags.map((tag) => {
+        const seen = tags.map((tag) => {
             const el = view.querySelector(`.tag[data-key="${tag.key}"]`);
             const zone = zones.get(tag.key);
             const state = held.get(tag.key);
@@ -42,15 +45,10 @@ export function createCallouts(view, lines) {
             const options = [1, -1].map((side) => anchorOf(zone, state, solid, side)).filter(Boolean)
                 .map((anchor) => ({ ...anchor, point: solid.place(anchor.at) }));
 
-            return options.length ? { tag, el, state, options, width: el.offsetWidth, height: el.offsetHeight } : { tag, el, options };
+            return options.length ? { tag, el, state, options, width: el.offsetWidth, height: el.offsetHeight } : null;
         }).filter(Boolean);
+        const open = [...seen.slice(0, LABELS), ...seen.slice(LABELS).filter(({ tag }) => tag.symptom).slice(0, SYMPTOMS)];
 
-        placed.filter((item) => !item.options.length).forEach(({ tag, el }) => {
-            el.dataset.off = '';
-            held.delete(tag.key);
-        });
-
-        const open = placed.filter((item) => item.options.length);
         const count = { left: 0, right: 0 };
         const cost = (item, option, column) => {
             const side = column === 'left' ? -1 : 1;
@@ -80,7 +78,7 @@ export function createCallouts(view, lines) {
                 item.y = Math.max(floor, Math.min(room.bottom - rest, wish));
                 floor = item.y + item.height + GAP;
             });
-            if (total > room.bottom - room.top) items.forEach((item, i) => { item.squeezed = i > 0 && item.y + item.height > room.bottom; });
+            if (total > room.bottom - room.top) items.forEach((item) => { item.squeezed = item.y + item.height > room.bottom; });
         });
 
         return open;
