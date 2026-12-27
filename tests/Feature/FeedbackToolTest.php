@@ -62,7 +62,24 @@ class FeedbackToolTest extends TestCase
             $context->instructions
         );
         $this->assertStringNotContainsString('Old rule nobody wants.', $context->instructions);
-        $this->assertStringContainsString('Personal training and recovery dashboard', $context->instructions);
+        $this->assertStringContainsString('Training and recovery data of one athlete', $context->instructions);
+    }
+
+    /**
+     * Claude Code reads the first 4,096 characters of a server's
+     * instructions and drops the rest without a word. The guidelines used
+     * to stand behind a text longer than that, so there they never arrived.
+     */
+    public function test_a_client_that_cuts_instructions_off_still_hears_the_guidelines(): void
+    {
+        foreach (range(1, 3) as $rule) {
+            ConnectorGuideline::create(['user_id' => $this->athlete()->id, 'guideline' => str_repeat('x', 300)]);
+        }
+
+        $instructions = (new GarminHealthServer($this->createStub(Transport::class)))->createContext()->instructions;
+
+        $this->assertStringStartsWith('Standing guidelines', $instructions);
+        $this->assertLessThan(4096, mb_strlen($instructions));
     }
 
     public function test_the_server_must_not_pin_instructions_in_the_attribute(): void

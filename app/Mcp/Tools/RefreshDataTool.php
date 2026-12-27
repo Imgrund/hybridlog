@@ -13,6 +13,7 @@ use App\Mcp\Concerns\ChecksConnectorPermissions;
 use App\Mcp\LoggedTool;
 use App\Tenancy\ActingUser;
 use Carbon\Carbon;
+use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Support\Facades\RateLimiter;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
@@ -21,18 +22,16 @@ use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
 use Laravel\Mcp\Server\Tools\Annotations\IsIdempotent;
 
 #[Description(
-    'Trigger a fresh Garmin Connect sync of today and yesterday and wait for it to finish (the '.
-    'same job as the dashboard\'s refresh button, narrowed to two days: the scheduled runs cover '.
-    'the week, this one exists for "now"). Use when the user asks about today and last_fetch is '.
-    'stale (e.g. after a workout). The call blocks until the run is over, up to about half a '.
-    'minute per call; a still_running answer means the run needs longer, so call this tool again '.
-    'to keep waiting, that never starts a second sync. completed means the whole run is done, '.
-    'activities included, so re-query and answer with the fresh numbers instead of asking the '.
-    'user to come back. A not_started answer means the previous run only just finished and the '.
-    'start window has not reopened: use the data as it is, or wait retry_in_seconds and call '.
-    'again if something the user expects is still missing. Refuses while there is no working '.
-    'Garmin session (data_status not_connected or auth_broken): fetching cannot succeed then, and '.
-    'the answer carries the URL where the user signs in.'
+    'Bring the mirror up to date for a question about now: looks at Garmin first and answers within '.
+    'seconds with new_data false when the watch has uploaded nothing since the last fetch, because '.
+    'the data is then as fresh as it gets. Where there is something new it fetches today and '.
+    'yesterday and waits for the run, up to about half a minute per call. completed with new_data '.
+    'true means the whole run is done, activities included: re-query and answer with the fresh '.
+    'numbers instead of asking the user to come back. still_running means the run needs longer, so '.
+    'call again to keep waiting; that never starts a second one. not_started means the previous run '.
+    'only just finished: use the data as it is, or call again after retry_in_seconds. Refuses while '.
+    'there is no working Garmin session (data_status not_connected or auth_broken) and then names '.
+    'the URL where the user signs in.'
 )]
 #[IsDestructive(false)]
 #[IsIdempotent]
@@ -53,6 +52,14 @@ class RefreshDataTool extends LoggedTool
      */
     private const DAYS = 2;
 
+    public function schema(JsonSchema $schema): array
+    {
+        return [
+            'force' => $schema->boolean()
+                ->description('Fetch even though the watch has uploaded nothing. Only for something changed in Garmin Connect itself, such as a renamed or edited session.'),
+        ];
+    }
+
     public function execute(Request $request, GarminData $garmin, FetchTrigger $fetch): Response
     {
         // Before the permission switch, because this one is not the user's
@@ -72,6 +79,8 @@ class RefreshDataTool extends LoggedTool
         if ($deny = $this->denyUnless($this->settings()->allow_refresh, 'allow_refresh')) {
             return $deny;
         }
+
+        $force = (bool) ($request->validate(['force' => ['nullable', 'boolean']])['force'] ?? false);
 
         // A fetch without a working Garmin session burns the rate-limit
         // window for nothing; say what is actually wrong instead, and
@@ -103,7 +112,7 @@ class RefreshDataTool extends LoggedTool
             FetchController::limiterKey(ActingUser::require()->id), 1, fn () => true, 120
         );
 
-        if ($started && ($reason = $fetch->start(days: self::DAYS)) !== null) {
+        if ($started && ($reason = $fetch->start(days: self::DAYS, onlyIf: $force ? null : 'upload')) !== null) {
             return Response::error(__('The fetch job could not be started: :reason', ['reason' => $reason]));
         }
 
@@ -168,21 +177,28 @@ class RefreshDataTool extends LoggedTool
                     return Response::json([
                         'started' => $started,
                         'completed' => true,
+                        'new_data' => true,
                         'last_fetch' => $latest,
                         'hint' => __('The fetch is done and the data is fresh. Call get-health-summary or query-health-data again now.'),
                     ]);
                 }
 
-                // Started, over, nothing written, no failure recorded:
-                // Garmin had nothing newer to give. Said out loud, because
-                // it answers the question the tool was called for, and the
-                // reason is almost always the watch rather than the fetch.
+                // Started, over, nothing written, no failure recorded: the
+                // look found nothing. Said out loud, because it answers the
+                // question the tool was called for, and the reason is almost
+                // always the watch rather than the fetch. A look is no run,
+                // so it leaves the window open: whoever syncs the watch now
+                // may ask again at once.
                 if ($started) {
+                    RateLimiter::clear(FetchController::limiterKey(ActingUser::require()->id));
+
                     return Response::json([
                         'started' => true,
                         'completed' => true,
+                        'new_data' => false,
                         'last_fetch' => $latest,
-                        'hint' => __('The fetch has finished. No new data had arrived at Garmin.'),
+                        'watch_last_sync' => $garmin->watchLastSync()?->toDateTimeString(),
+                        'hint' => __('The watch has uploaded nothing since the last fetch, so the data is as fresh as it gets. If a session is missing, the watch has to sync with the Garmin Connect app first.'),
                     ]);
                 }
 

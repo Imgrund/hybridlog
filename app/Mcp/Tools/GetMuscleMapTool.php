@@ -7,11 +7,10 @@ namespace App\Mcp\Tools;
 use App\Garmin\GarminData;
 use App\Garmin\MuscleFreshness;
 use App\Garmin\MuscleTimeline;
-use App\Garmin\SessionOutlook;
 use App\Mcp\Concerns\ChecksConnectorPermissions;
+use App\Mcp\Concerns\NamesReadyHours;
 use App\Mcp\LoggedTool;
 use App\Models\SymptomLog;
-use Illuminate\Support\Carbon;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Attributes\Description;
@@ -34,6 +33,7 @@ use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 class GetMuscleMapTool extends LoggedTool
 {
     use ChecksConnectorPermissions;
+    use NamesReadyHours;
 
     public function execute(Request $request, GarminData $garmin, MuscleFreshness $model): Response
     {
@@ -41,11 +41,7 @@ class GetMuscleMapTool extends LoggedTool
             return $deny;
         }
 
-        // The exact rows the dashboard render feeds the model: 90 days of
-        // sets, 400 days of activities (ChartBundle::ACTIVITY_HISTORY_DAYS).
-        // Same input, same numbers: the whole point of this tool is that
-        // map and chat can never disagree about a zone.
-        $freshness = $model->compute($garmin->strengthSets(90), $garmin->activities(400));
+        $freshness = $model->today($garmin);
 
         if (! $freshness['hasData']) {
             return Response::json([
@@ -108,38 +104,6 @@ class GetMuscleMapTool extends LoggedTool
         }
 
         return Response::json($payload);
-    }
-
-    /**
-     * The card beside the figure: what can be trained now, and from when the
-     * rest. The ready ones come first. A kind nobody measured says so, for
-     * the same reason a zone does.
-     *
-     * @return array<string, array<string, mixed>>
-     */
-    private function readyFor(array $zones, array $timeline): array
-    {
-        $labels = SessionOutlook::labels();
-
-        return collect(SessionOutlook::now($zones, $timeline))->mapWithKeys(fn (array $kind): array => [
-            $kind['key'] => $kind['limit'] === null
-                ? ['label' => $labels[$kind['key']], 'has_data' => false]
-                : array_filter([
-                    'label' => $labels[$kind['key']],
-                    'ready' => $kind['freeAt'] <= $timeline['now'],
-                    'recovers_at' => $this->hour($timeline, $kind['freeAt']),
-                    'least_fresh_zone' => $kind['limit'],
-                    'freshness' => $kind['freshness'],
-                ], fn ($v) => $v !== null),
-        ])->all();
-    }
-
-    /** The hour the map prints, see BodyMap::clock(); null when there is nothing to wait for. */
-    private function hour(array $timeline, int $freeAt): ?string
-    {
-        return $freeAt <= $timeline['now']
-            ? null
-            : Carbon::createFromTimestamp($freeAt, $timeline['tz'])->ceilHour()->format('Y-m-d H:i');
     }
 
     /**

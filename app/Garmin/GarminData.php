@@ -374,21 +374,30 @@ class GarminData
         );
     }
 
-    /**
-     * Last known watch→Garmin upload, in app time. Null until the
-     * fetcher has written one; mirrors created before the device_sync
-     * table existed lack it entirely, hence the schema guard.
-     */
+    /** When Garmin was last asked what the watch had uploaded, be it by a look or by a run. */
+    public function lastLook(): ?string
+    {
+        return $this->newestDeviceSync('fetched_at');
+    }
+
+    /** Last known watch→Garmin upload, in app time. */
     public function watchLastSync(): ?Carbon
     {
-        if (! $this->db()->getSchemaBuilder()->hasTable('device_sync')) {
-            return null;
-        }
-
-        $utc = $this->db()->table('device_sync')->max('last_sync_utc');
+        $utc = $this->newestDeviceSync('last_sync_utc');
 
         return $utc
             ? Carbon::parse($utc, 'UTC')->setTimezone(config('app.timezone'))
+            : null;
+    }
+
+    /**
+     * Null until the fetcher has written one; mirrors created before the
+     * device_sync table existed lack it entirely, hence the schema guard.
+     */
+    private function newestDeviceSync(string $stamp): ?string
+    {
+        return $this->db()->getSchemaBuilder()->hasTable('device_sync')
+            ? $this->db()->table('device_sync')->max($stamp)
             : null;
     }
 }

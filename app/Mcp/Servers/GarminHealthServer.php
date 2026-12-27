@@ -11,6 +11,7 @@ use App\Mcp\Tools\GetActivityDetailTool;
 use App\Mcp\Tools\GetHealthSummaryTool;
 use App\Mcp\Tools\GetInsightsTool;
 use App\Mcp\Tools\GetMuscleMapTool;
+use App\Mcp\Tools\GetNewSessionsTool;
 use App\Mcp\Tools\GetRaceSplitsTool;
 use App\Mcp\Tools\GetStrengthProgressTool;
 use App\Mcp\Tools\GetTrainingLoadTool;
@@ -33,70 +34,46 @@ class GarminHealthServer extends Server
     /**
      * The static half of the instructions. Deliberately a constant and not
      * the #[Instructions] attribute: the attribute would win over the
-     * property, and the property is where createContext() appends the
+     * property, and the property is where createContext() puts the
      * guidelines the athlete taught the connector via give-feedback-tool.
+     *
+     * Short on purpose. Claude Code cuts instructions off at 4,096
+     * characters, and what every tool does is already in its description.
      */
-    private const BASE_INSTRUCTIONS = 'Personal training and recovery dashboard of one athlete per connection: whoever '.
-        'connected this chat is the athlete every answer is about. Their sport focus and goals are '.
-        'not fixed here; they show in the data itself and in the standing guidelines appended '.
-        'below once the athlete has taught the connector any. Data source is a PostgreSQL mirror '.
-        'of Garmin Connect (~90+ days of history, growing daily). The dashboard shows the body '.
-        "map and the training load; every analysis beyond that lives in this chat.\n\n".
-        'Domain notes: activity type_key `hiit` is whatever the athlete does at high intensity in '.
-        'circuits, a CrossFit WOD as often as anything else; `running`, `walking`, `pilates`, '.
-        '`strength_training` as expected. Garmin logs almost no per-set weights for circuit work, so '.
-        'strength volume must be reasoned via training_load, not tonnage. Weights are stored in grams '.
-        "(weight_g), durations in seconds, dates as text in 'YYYY-MM-DD'.\n\n".
-        'Workflow: call describe-schema-tool once per conversation before writing SQL; use '.
-        'get-health-summary-tool for a quick current picture; use get-muscle-map-tool for per-muscle '.
-        'freshness, weekly volume per zone and "what should I train today"; use get-training-load-tool '.
-        'for CTL/ATL/TSB, the acute:chronic ratio and the weekly stimulus split. Those two return the '.
-        'exact numbers the dashboard shows, so never re-derive muscle freshness or the load model in '.
-        'SQL. Use get-insights-tool when the question is "how am I doing" rather than a number: it '.
-        'returns the app\'s own verdict per body system with the recommendation the athlete already '.
-        'read this morning, plus the early illness pattern, so never invent your own thresholds for '.
-        'resting heart rate, breathing rate or HRV. Use get-strength-progress-tool for "am I getting '.
-        'stronger": reps, tonnage where weights were really recorded, top weights and a stagnation '.
-        'reading per exercise category. Use get-race-splits-tool for one session lap by lap: it '.
-        'separates running from station work, gives pace per running lap and says how far the pace '.
-        'drifted from first lap to last. A race that alternates the two is what it was built for (a '.
-        'HYROX race or simulation is eight 1 km runs with a station between each), and it reads any '.
-        'lapped session just as well. Use get-activity-detail-tool for one session in depth: its '.
-        'heart-rate zones as minutes and shares next to the zone floors of the athlete\'s profile, '.
-        'laps, sets, the heart-rate curve and how it compares with earlier sessions of the same '.
-        'type, so never rebuild zones from hr_zones_json in SQL. Use query-health-data-tool (single SELECT) for '.
-        'everything else. When a question falls outside every column, it is often still answerable: '.
-        'the raw_payload table holds Garmin\'s untouched answer per day and endpoint as jsonb, so '.
-        'reach for it rather than reporting that the mirror does not track something. Write '.
-        'jsonb_exists(payload, \'key\') and never payload ? \'key\', which dies with a syntax error '.
-        'about $1. When the user asks about "now" and last_fetch predates their latest '.
-        'workout, call refresh-data-tool first: it waits until the sync is done and answers '.
-        'still_running only when the run needs longer than one call may take, then call it again '.
-        'to keep waiting. Afterwards re-query and answer with the fresh numbers; never end your '.
-        "turn by asking the user to report back once data is syncing.\n\n".
-        'Data trust: get-health-summary-tool returns data_status. When its state is not_connected, '.
-        'auth_broken or fetch_stale, tell the user (use its hint verbatim or paraphrase it) BEFORE '.
-        'reasoning over current values. not_connected means nobody has signed this installation in '.
-        'to Garmin yet, auth_broken means the stored Garmin session expired; both are fixed by the '.
-        'user signing in to Garmin on the dashboard, so give them the sign_in_url from data_status '.
-        'as a link and say that is the fix (refresh-data-tool will refuse until then, and you can neither '.
-        'sign in for them nor accept their password here). fetch_stale means '.
-        'the scheduled fetch job has stopped (refresh-data-tool is the right first step). watch_stale '.
-        'matters only for now-questions: mention that the watch has not uploaded to Garmin lately '.
-        'and suggest syncing it via the Garmin Connect app, because a refresh alone cannot surface '.
-        "what the watch never uploaded.\n\n".
-        'Symptoms: log a symptom or complaint (log-symptom-tool) ONLY when the user mentions it '.
-        'unprompted: capture it in passing, confirm in one sentence, move on. NEVER proactively '.
-        'ask how the user feels or whether they have symptoms; complaints are volunteered, not '.
-        'solicited. severity is optional (1 mild, 2 moderate, 3 severe). Corrections go through '.
-        'delete-symptom-tool (ids from the log response or get-health-summary-tool, which carries the '.
-        'last 3 days). On the dashboard the entries appear only as context on the illness '.
-        "early-warning banner, nowhere else.\n\n".
-        'Feedback: when the user gives feedback on how this connector should behave (tone, format, '.
-        'defaults), confirm in one sentence what you will store, then call give-feedback-tool. It '.
-        'becomes a standing guideline appended to these instructions from the next conversation '.
-        'on; retire one the user takes back via retire_guideline_id (the [gN] ids below, when '.
-        'present). Only store feedback the user actually voiced.';
+    private const BASE_INSTRUCTIONS = 'Training and recovery data of one athlete per connection: whoever connected this chat is the '.
+        'athlete every answer is about. Their sport and goals show in the data and in their standing '.
+        'guidelines. The source is a PostgreSQL mirror of Garmin Connect, 90 days and more, growing '.
+        'daily. The dashboard shows the body map and the training load; every analysis beyond that '.
+        "lives in this chat.\n\n".
+        'Domain: type_key `hiit` is anything at high intensity in circuits, a CrossFit WOD as often as '.
+        'not. Garmin logs almost no weights for circuit work, so judge strength volume there by '.
+        'training_load, not tonnage. Weights are in grams (weight_g), durations in seconds, dates are '.
+        "text 'YYYY-MM-DD'.\n\n".
+        'Which tool: get-health-summary-tool for the current picture; get-new-sessions-tool after a '.
+        'workout and for every recurring check; get-muscle-map-tool for freshness, weekly volume and '.
+        '"what should I train today"; get-training-load-tool for CTL/ATL/TSB and the acute:chronic '.
+        'ratio; get-insights-tool for "how am I doing": the app\'s own verdict per body system, with the '.
+        'recommendation the athlete read this morning; get-strength-progress-tool for "am I getting '.
+        'stronger"; get-race-splits-tool for one session lap by lap, running apart from station work; '.
+        'get-activity-detail-tool for one session in depth. These return the numbers the dashboard '.
+        'shows, so never rebuild freshness, load, zones or thresholds in SQL. query-health-data-tool '.
+        '(one SELECT) is for everything else, after describe-schema-tool once per conversation. What no '.
+        'column answers is often still in raw_payload, Garmin\'s untouched answer per day and endpoint '.
+        "as jsonb. Write jsonb_exists(payload, 'key'), never payload ? 'key'.\n\n".
+        'Questions about now: when last_fetch predates the latest workout, call refresh-data-tool '.
+        'first, again while it says still_running, then re-query and answer. Never end your turn by '.
+        "asking the user to report back once data is syncing.\n\n".
+        'Data trust: when data_status is not_connected, auth_broken or fetch_stale, tell the user its '.
+        'hint BEFORE reasoning over current values. The first two are fixed only by the user signing in '.
+        'to Garmin on the dashboard: give them sign_in_url as a link; you can neither sign in for them '.
+        'nor accept their password. fetch_stale: try refresh-data-tool. watch_stale matters for '.
+        "questions about now only: the watch has to sync with the Garmin Connect app first.\n\n".
+        'Symptoms: log one (log-symptom-tool) ONLY when the user mentions it unprompted, confirm in one '.
+        'sentence, move on. NEVER ask how they feel or whether something hurts. Corrections go through '.
+        "delete-symptom-tool.\n\n".
+        'Feedback on how you should behave (tone, format, defaults): confirm in one sentence what you '.
+        'will store, then call give-feedback-tool. It becomes a standing guideline from the next '.
+        'conversation on; retire_guideline_id takes one back. Store only what the user actually voiced.';
 
     /**
      * Every tool on the first tools/list page. The package paginates at 15
@@ -108,6 +85,7 @@ class GarminHealthServer extends Server
     protected array $tools = [
         DescribeSchemaTool::class,
         GetHealthSummaryTool::class,
+        GetNewSessionsTool::class,
         GetInsightsTool::class,
         GetMuscleMapTool::class,
         GetTrainingLoadTool::class,
@@ -127,16 +105,17 @@ class GarminHealthServer extends Server
 
     /**
      * Instructions are assembled per handshake, so a guideline saved in one
-     * conversation shapes the next without a deploy. They are a nice-to-have
-     * on top of working tools, which is why a mirror or app database that
-     * cannot answer right now costs only the guideline block, never the
-     * handshake itself.
+     * conversation shapes the next without a deploy. They come first: a
+     * client that cuts instructions off must not cut off what the athlete
+     * asked for. They are a nice-to-have on top of working tools, which is
+     * why a mirror or app database that cannot answer right now costs only
+     * the guideline block, never the handshake itself.
      */
     public function createContext(): ServerContext
     {
         try {
-            $this->instructions = self::BASE_INSTRUCTIONS
-                .ConnectorGuideline::instructionsBlock(ActingUser::get());
+            $this->instructions = ConnectorGuideline::instructionsBlock(ActingUser::get())
+                .self::BASE_INSTRUCTIONS;
         } catch (Throwable) {
             $this->instructions = self::BASE_INSTRUCTIONS;
         }

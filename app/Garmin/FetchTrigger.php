@@ -82,8 +82,11 @@ class FetchTrigger
      * reaches less far: the chat's refresh asks for today and yesterday,
      * because it exists for "now" and the scheduled runs already walk
      * the week. Null leaves the fetcher on its own default.
+     *
+     * $onlyIf has the run look first and end early where Garmin has
+     * nothing new; see has_news() in fetcher/fetch.py.
      */
-    public function start(?int $tenant = null, ?string $backfill = null, ?int $days = null): ?string
+    public function start(?int $tenant = null, ?string $backfill = null, ?int $days = null, ?string $onlyIf = null): ?string
     {
         // The one gate both doors pass through, which is why the demo is
         // turned away here rather than at each of them: a public demo runs
@@ -131,7 +134,7 @@ class FetchTrigger
             'backfill' => $backfill !== null,
         ], now()->addSeconds(self::runningTtl()));
 
-        RunGarminFetch::dispatch($tenant, $backfill, $days);
+        RunGarminFetch::dispatch($tenant, $backfill, $days, $onlyIf);
 
         return null;
     }
