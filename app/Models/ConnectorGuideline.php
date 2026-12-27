@@ -10,7 +10,7 @@ use Illuminate\Database\Eloquent\Model;
 /**
  * A standing behaviour rule the athlete gave the connector as feedback.
  *
- * Written by give-feedback-tool, appended to the MCP instructions on
+ * Written by give-feedback-tool, put ahead of the MCP instructions on
  * every handshake, retired from the chat (retired_at) or deleted for
  * good on /connect. source_feedback keeps the user's own words next to
  * the distilled rule, so a guideline can always be traced back to what
@@ -35,7 +35,7 @@ class ConnectorGuideline extends Model
     }
 
     /**
-     * The block the server appends to its instructions for one user,
+     * The block the server puts ahead of its instructions for one user,
      * empty when there is nothing to say (or nobody to say it to).
      * Oldest first, so the list reads in the order the rules were given;
      * the [gN] marker is the handle the model needs to retire a rule the
@@ -53,8 +53,9 @@ class ConnectorGuideline extends Model
             return '';
         }
 
-        return "\n\nStanding guidelines from the athlete's own feedback. Follow them; the [gN] "
+        return "Standing guidelines from the athlete's own feedback. Follow them; the [gN] "
             ."marker is the id give-feedback-tool's retire_guideline_id refers to:\n"
-            .$active->map(fn (self $guideline): string => '- [g'.$guideline->id.'] '.$guideline->guideline)->implode("\n");
+            .$active->map(fn (self $guideline): string => '- [g'.$guideline->id.'] '.$guideline->guideline)->implode("\n")
+            ."\n\n";
     }
 }

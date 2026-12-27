@@ -51,9 +51,15 @@ class RunGarminFetch implements ShouldBeUnique, ShouldQueue
      *                                 fetch of a newly connected athlete
      * @param  int|null  $days  how many days back the run walks; null leaves
      *                          the fetcher on its own default
+     * @param  string|null  $onlyIf  what has to be new at Garmin for the run to
+     *                               go beyond a look; null always fetches
      */
-    public function __construct(public int $tenant, public ?string $backfill = null, public ?int $days = null)
-    {
+    public function __construct(
+        public int $tenant,
+        public ?string $backfill = null,
+        public ?int $days = null,
+        public ?string $onlyIf = null,
+    ) {
         // Longer than the process it starts, so a fetcher that hangs is
         // killed by its own timeout with its output in the log, rather
         // than by the worker with nothing to show.
@@ -119,6 +125,9 @@ class RunGarminFetch implements ShouldBeUnique, ShouldQueue
                 '--tenant' => (string) $this->tenant,
                 '--backfill' => $this->backfill,
                 '--days' => $this->days === null ? null : (string) $this->days,
+                // A job queued by the release before 0.3.0 comes back
+                // without this property, and reading it would throw.
+                '--only-if' => $this->onlyIf ?? null,
             ]));
 
             if ($exitCode !== 0) {

@@ -121,11 +121,22 @@ class ManualFetchTest extends TestCase
 
         GarminHealthServer::tool(RefreshDataTool::class, []);
 
-        Queue::assertPushed(RunGarminFetch::class, fn (RunGarminFetch $job): bool => $job->days === 2);
+        Queue::assertPushed(RunGarminFetch::class, fn (RunGarminFetch $job): bool => $job->days === 2 && $job->onlyIf === 'upload');
         $this->assertSame(
             now()->subDay()->toDateString(),
             app(FetchTrigger::class)->currentRun($athlete->id)['from'],
         );
+    }
+
+    public function test_a_forced_refresh_does_not_stop_at_a_look(): void
+    {
+        // A session renamed in Garmin Connect is no upload from the watch.
+        Queue::fake();
+        $this->connectGarmin($this->athlete());
+
+        GarminHealthServer::tool(RefreshDataTool::class, ['force' => true]);
+
+        Queue::assertPushed(RunGarminFetch::class, fn (RunGarminFetch $job): bool => $job->onlyIf === null);
     }
 
     public function test_the_button_keeps_walking_the_week(): void
@@ -407,7 +418,10 @@ class ManualFetchTest extends TestCase
 
         $response = GarminHealthServer::tool(RefreshDataTool::class, []);
 
-        $response->assertOk()->assertSee('"completed":true')->assertSee('No new data had arrived at Garmin');
+        $response->assertOk()->assertSee('"completed":true')->assertSee('"new_data":false');
+
+        // A look is no run: whoever syncs the watch now asks again at once.
+        $this->assertFalse(RateLimiter::tooManyAttempts(FetchController::limiterKey($this->athlete()->id), 1));
     }
 
     public function test_the_refresh_tool_is_honest_inside_a_closed_window_with_nothing_running(): void

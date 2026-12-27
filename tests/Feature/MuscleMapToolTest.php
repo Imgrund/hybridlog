@@ -119,13 +119,10 @@ class MuscleMapToolTest extends TestCase
     public function test_the_chat_names_the_hours_the_map_prints(): void
     {
         $this->seedSquatSession(1, 1);
-        $model = app(MuscleFreshness::class)->compute(
-            app(GarminData::class)->strengthSets(90),
-            app(GarminData::class)->activities(400),
-        );
+        $model = app(MuscleFreshness::class)->today(app(GarminData::class));
         $map = new BodyMap(freshness: $model['zones'], volumeCeiling: $model['volumeCeiling'], timeline: $model['timeline']);
         // One reading for both: two of them could fall on either side of an hour.
-        $this->mock(MuscleFreshness::class)->shouldReceive('compute')->andReturn($model);
+        $this->mock(MuscleFreshness::class)->shouldReceive('today')->andReturn($model);
         $payload = $this->payload();
         $said = fn (array $entry): string => isset($entry['recovers_at'])
             ? Carbon::parse($entry['recovers_at'])->isoFormat('dd H[:00]')

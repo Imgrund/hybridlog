@@ -17,6 +17,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   between the fixed fetches: a sign-in and two requests, and a fetch only
   where there is a session the mirror does not hold. `GARMIN_LOOK_MINUTES`
   sets the distance, 0 leaves the fetching to the fixed times.
+- **A chat learns what is new in one call.** `get-new-sessions-tool` returns
+  every session since the last look, with the muscles it loaded and the hour
+  each is ready again. A check that runs on a schedule passes on the
+  `newest_id` it was given last, and gets an empty list where there is
+  nothing to say.
+
+### Changed
+
+- **A refresh from the chat is over in seconds when there is nothing to
+  fetch.** `refresh-data-tool` first asks Garmin whether the watch has
+  uploaded anything since the last fetch, and only then walks through a run.
+  `force` skips the question, for a session edited in Garmin Connect itself.
 
 ### Fixed
 
@@ -25,6 +37,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   throttle set in later on, and the dashboard asks nobody to sign in again.
 - **One push service that cannot be reached no longer costs the other
   devices their notification.**
+- **The guidelines from your feedback reach Claude Code too.** It reads the
+  first 4,096 characters of a server's instructions, and the guidelines
+  stood behind a text longer than that. They now come first, and the text
+  after them is half as long.
 
 ## [0.2.1] - 2026-12-26
 

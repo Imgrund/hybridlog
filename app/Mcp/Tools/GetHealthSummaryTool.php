@@ -78,7 +78,7 @@ class GetHealthSummaryTool extends LoggedTool
             'sleep' => $garmin->sleep($days)
                 ->map(fn ($s) => ['date' => $s->date, 'score' => $s->score, 'duration_h' => $s->duration_s !== null ? round($s->duration_s / 3600, 1) : null, 'start' => $s->start_local, 'end' => $s->end_local]),
             'activities' => $garmin->activities($days)
-                ->map(fn ($a) => ['date' => $a->date, 'type' => $a->type_key, 'name' => $a->name, 'duration_min' => $a->duration_s !== null ? (int) round($a->duration_s / 60) : null, 'avg_hr' => $a->avg_hr, 'training_load' => $a->training_load !== null ? round((float) $a->training_load) : null]),
+                ->map(fn ($a) => ['id' => (int) $a->id, 'date' => $a->date, 'type' => $a->type_key, 'name' => $a->name, 'duration_min' => $a->duration_s !== null ? (int) round($a->duration_s / 60) : null, 'avg_hr' => $a->avg_hr, 'training_load' => $a->training_load !== null ? round((float) $a->training_load) : null]),
             // The load model and the muscle map in one glance, so a
             // coaching answer can start from the dashboard's own numbers.
             // Depth lives in get-training-load-tool and get-muscle-map-tool.
