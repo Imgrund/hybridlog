@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- **phpseclib moves to 4.0.5.** Composer's audit lists 13 advisories
+  against 4.0.4, four of them high, and none against 4.0.5. The high ones
+  are GHSA-478c-p38v-pmrx, GHSA-xhwq-rw23-wrqv, GHSA-5hm9-gccv-p9qx and
+  GHSA-r4vx-8c4x-f5m8: two ways to tie up the CPU with crafted keys, and
+  two in the SSH and SFTP client. hybridlog does not call phpseclib itself;
+  it comes with `laravel/passport`.
+
 ## [0.3.0] - 2026-12-27
 
 ### Added
